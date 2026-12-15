@@ -338,16 +338,37 @@ def parse_gender(text):
     return '女' if any(w in text for w in ['女', '她', '女士', '小姐', '姐']) else '男'
 
 # ============ 八字核心 ============
-def get_zodiac(year):
+def get_solar_lichun_day(year: int) -> int:
+    """立春公历通常为2月3日、4日或5日（基于经验近似公式，基准为4日）"""
+    # 20世纪到21世纪常见立春日近似
+    c = 4.6295 if year >= 2000 else 4.15
+    day = int((year % 100) * 0.2422 + c) - int((year % 100 - 1) / 4)
+    return max(3, min(5, day))
+
+def get_bazi_solar_year(year: int, month: int, day: int) -> int:
+    """根据立春划分干支纪年：立春前算上一年"""
+    if month < 2:
+        return year - 1
+    elif month == 2:
+        lichun_day = get_solar_lichun_day(year)
+        if day < lichun_day:
+            return year - 1
+    return year
+
+def get_zodiac(year, month=None, day=None):
+    if month is not None and day is not None:
+        year = get_bazi_solar_year(year, month, day)
     return SHENGXIAO[(year - 4) % 12]
 
-def get_ganzhi_year(year):
+def get_ganzhi_year(year, month=None, day=None):
+    if month is not None and day is not None:
+        year = get_bazi_solar_year(year, month, day)
     idx = (year - 4) % 60
     return TIANGAN[idx % 10] + DIZHI[idx % 12]
 
 def get_ganzhi_month(year, month, day):
     lunar_m = get_lunar_month_num(year, month, day)
-    year_gan_idx = TIANGAN.index(get_ganzhi_year(year)[0])
+    year_gan_idx = TIANGAN.index(get_ganzhi_year(year, month, day)[0])
     month_gan_start = (year_gan_idx % 5) * 2 + 2
     month_gan_idx = (month_gan_start + lunar_m - 1) % 10
     month_zhi = get_lunar_month_zhi(year, month, day)
@@ -541,7 +562,7 @@ SHISHEN_CHARS = {
 
 # ============ 起运年龄 ============
 def calc_qiyun_age(year, month, day, gender):
-    year_gan   = get_ganzhi_year(year)[0]
+    year_gan   = get_ganzhi_year(year, month, day)[0]
     year_yy    = '阳' if TIANGAN.index(year_gan) % 2 == 0 else '阴'
     is_forward = (year_yy == '阳' and gender == '男') or (year_yy == '阴' and gender == '女')
     jieqi_day  = JIEQI_MONTH[month]['day']
@@ -563,7 +584,7 @@ def calc_qiyun_age(year, month, day, gender):
 # ============ 八字分析 ============
 def generate_bazi_detail(name, birth_info, gender, date_type='阳历', lunar_date=''):
     year, month, day, hour = birth_info['year'], birth_info['month'], birth_info['day'], birth_info['hour']
-    year_gz  = get_ganzhi_year(year)
+    year_gz  = get_ganzhi_year(year, month, day)
     month_gz = get_ganzhi_month(year, month, day)
     day_gz   = get_ganzhi_day(year, month, day)
     hour_gz  = get_ganzhi_hour(year, month, day, hour)
@@ -674,11 +695,11 @@ def generate_yinyuan_detail(name, birth_info, gender):
     year, month, day = birth_info['year'], birth_info['month'], birth_info['day']
     hour   = birth_info.get('hour', 12)
     minute = birth_info.get('minute', 0)
-    year_gz  = get_ganzhi_year(year)
+    year_gz  = get_ganzhi_year(year, month, day)
     month_gz = get_ganzhi_month(year, month, day)
     day_gz   = get_ganzhi_day(year, month, day)
     hour_gz  = get_ganzhi_hour(year, month, day, hour)
-    zodiac   = get_zodiac(year)
+    zodiac   = get_zodiac(year, month, day)
     lunar_info = solar_to_lunar_info(year, month, day)
     day_gan, day_zhi = day_gz[0], day_gz[1]
     day_wx   = GAN_WUXING.get(day_gan, '土')
@@ -973,7 +994,7 @@ def generate_today_fortune(name, birth_info, gender):
 def generate_qiming_detail(name, birth_info, gender):
     year, month, day = birth_info['year'], birth_info['month'], birth_info['day']
     hour = birth_info.get('hour', 12)
-    year_gz  = get_ganzhi_year(year)
+    year_gz  = get_ganzhi_year(year, month, day)
     month_gz = get_ganzhi_month(year, month, day)
     day_gz   = get_ganzhi_day(year, month, day)
     hour_gz  = get_ganzhi_hour(year, month, day, hour)
@@ -2438,7 +2459,7 @@ def sbti_build_personality_label(primary: str, primary_score: int, secondary: st
         '轻微': 30,
         '极低': 10,
     }
-    intensity_pct = intensity_pct_map.get(intensity, 50)
+    intensity_pct = intensity_pct_map.get(intensity, int(round(total / 20 * 100)))
     
     ai_report = f"""📊 分数推导诊断：
 
@@ -3049,23 +3070,22 @@ def handle(msg):
             answer_idx = int(num_match.group(1)) - 1
             try:
                 done, response, next_opts = sbti_process_answer(sbti_uid, answer_idx)
+                if done:
+                    # 结果卡含 ╔╗║ 等特殊字符及 [] () 括号，用纯文本避免 Markdown 解析失败
+                    reply_user(msg, response, reply_markup=main_menu(selective=True))
+                else:
+                    if next_opts:
+                        kb = per_user_keyboard(row_width=2, one_time_keyboard=True)
+                        for i, opt in enumerate(next_opts, 1):
+                            kb.add(f"{i}. {opt[:40]}")
+                        reply_user(msg, response, parse_mode='Markdown', reply_markup=kb)
+                    else:
+                        reply_user(msg, response, parse_mode='Markdown')
             except Exception as e:
                 logger.exception(f"SBTI处理答案失败: {e}")
                 sbti_context.pop(sbti_uid, None)
                 reply_user(msg, "⚠️ 生成SBTI分析结果时出错，请发送 /sbti 重新测试。", reply_markup=main_menu(selective=True))
                 return
-            if done:
-                # 结果卡含 ╔╗║ 等特殊字符及 [] () 括号，用纯文本避免 Markdown 解析失败
-                reply_user(msg, response,
-                                reply_markup=main_menu(selective=True))
-            else:
-                if next_opts:
-                    kb = per_user_keyboard(row_width=2, one_time_keyboard=True)
-                    for i, opt in enumerate(next_opts, 1):
-                        kb.add(f"{i}. {opt[:40]}")
-                    reply_user(msg, response, parse_mode='Markdown', reply_markup=kb)
-                else:
-                    reply_user(msg, response, parse_mode='Markdown')
         else:
             # 用户输入非数字时提示
             ctx = sbti_context.get(sbti_uid, {})
