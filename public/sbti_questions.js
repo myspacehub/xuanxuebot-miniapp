@@ -718,8 +718,8 @@ function buildPersonalityLabel(primary, primaryScore, secondary, secondaryScore)
         return `${name}极弱（${score}分）`;
     };
     
-    const primaryInfo = SBTI_DIMS[primary];
-    const secondaryInfo = SBTI_DIMS[secondary];
+    const primaryInfo = SBTI_DIMS[primary] || SBTI_DIMS.ego;
+    const secondaryInfo = SBTI_DIMS[secondary] || SBTI_DIMS.apathy;
     const total = primaryScore + secondaryScore;
     
     // AI诊断报告
@@ -750,8 +750,8 @@ function buildResult(param1, param2) {
     // 生成动态AI诊断报告（基于完整分数分布）
     const aiReport = buildAIReport(scores, labelCn);
     
-    const primaryInfo = SBTI_DIMS[primary];
-    const secondaryInfo = SBTI_DIMS[secondary];
+    const primaryInfo = SBTI_DIMS[primary] || SBTI_DIMS.ego;
+    const secondaryInfo = SBTI_DIMS[secondary] || SBTI_DIMS.apathy;
     
     // 计算六维总分和百分比
     const sixDimTotal = Object.values(scores).reduce((s, v) => s + v, 0);

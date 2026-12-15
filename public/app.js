@@ -2967,7 +2967,7 @@
         SBTIState.questions = window.SBTIData.getRandomQuestions ? window.SBTIData.getRandomQuestions(6) : window.SBTIData.ALL_QUESTIONS.slice(0, 6);
         SBTIState.currentIndex = 0;
         SBTIState.answers = [];
-        SBTIState.scores = {};
+        SBTIState.scores = { apathy: 0, ego: 0, chaos: 0, grind: 0, vibe: 0, lore: 0 };
 
         document.getElementById('sbti-view-home')?.classList.add('hidden');
         document.getElementById('sbti-view-result')?.classList.add('hidden');
@@ -2989,7 +2989,7 @@
         if (label) label.textContent = `第 ${current}/${total} 题`;
 
         const qText = document.getElementById('sbti-question-text');
-        if (qText) qText.textContent = q.question;
+        if (qText) qText.textContent = q.text || q.question || '';
 
         const optList = document.getElementById('sbti-options-list');
         if (optList) {
@@ -3017,9 +3017,14 @@
         const chosen = q.options[optIdx];
         SBTIState.answers.push(chosen);
 
-        const dim = q.dim;
-        if (!SBTIState.scores[dim]) SBTIState.scores[dim] = 0;
-        SBTIState.scores[dim] += (chosen.score || 0);
+        if (chosen && chosen.score && typeof chosen.score === 'object') {
+            for (const [dim, pts] of Object.entries(chosen.score)) {
+                SBTIState.scores[dim] = Math.min(10, (SBTIState.scores[dim] || 0) + (Number(pts) || 0));
+            }
+        } else if (typeof chosen?.score === 'number') {
+            const dim = q.dim || 'apathy';
+            SBTIState.scores[dim] = Math.min(10, (SBTIState.scores[dim] || 0) + chosen.score);
+        }
 
         SBTIState.currentIndex++;
         if (SBTIState.currentIndex < SBTIState.questions.length) {
