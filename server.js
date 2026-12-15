@@ -144,19 +144,20 @@ function getConfig() {
     }
     
     const cfg = cachedConfig;
-    // 环境变量优先级更高
     // 环境变量优先级更高（支持 ADMIN_PASSWORD 及多格式 Telegram ID 白名单）
     if (process.env.ADMIN_PASSWORD) {
-        cfg.adminConfig.adminPassword = process.env.ADMIN_PASSWORD;
+        cfg.adminConfig.adminPassword = process.env.ADMIN_PASSWORD.trim().replace(/^["']|["']$/g, '');
     }
     const envAdminIdsStr = process.env.TELEGRAM_ADMIN_IDS || process.env.ADMIN_TELEGRAM_IDS || process.env.TELEGRAM_ADMIN_ID || process.env.ADMIN_IDS || process.env.ADMIN_ID;
     if (envAdminIdsStr) {
-        const envIds = envAdminIdsStr.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
+        const envIds = envAdminIdsStr.split(/[,，\s]+/).map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
         cfg.adminConfig.adminTelegramIds = Array.from(new Set([...(cfg.adminConfig.adminTelegramIds || []).map(String), ...envIds]));
     }
     if (cfg.siteConfig) {
-        if (!cfg.siteConfig.brandTitle || cfg.siteConfig.brandTitle.includes('AI好签') || cfg.siteConfig.brandTitle.includes('AI灵签')) {
-            cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
+        cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
+        cfg.siteConfig.brandCrystal = '☯️';
+        if (cfg.siteConfig.brandBadge) {
+            cfg.siteConfig.brandBadge = cfg.siteConfig.brandBadge.replace(/AI好签|AI灵签/g, '东方玄学');
         }
     }
     cfg.fortuneTypeSettings = normalizeFortuneSettings(cfg.fortuneTypeSettings);
@@ -192,14 +193,15 @@ function saveUsersData(data) {
 }
 
 function isUserAdmin(user, tgUser = null) {
+    if (user?.role === 'admin') return true;
     const cfg = getConfig();
     const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
     const userTgId = (tgUser?.id ? String(tgUser.id) : null) || (user?.tgId ? String(user.tgId) : null) || (user?.id && user.id.startsWith('tg_') ? user.id.replace('tg_', '') : null);
 
-    if (adminIds.length > 0) {
-        return userTgId ? adminIds.includes(userTgId) : false;
+    if (userTgId && adminIds.includes(userTgId)) {
+        return true;
     }
-    return user?.role === 'admin';
+    return false;
 }
 
 function getOrCreateUser(userId, tgUser = null) {
@@ -744,11 +746,29 @@ app.post('/api/admin/orders/reset', verifyAdminAuth, async (req, res) => {
 app.post('/api/admin/login', (req, res) => {
     const { password, tgUserId } = req.body || {};
     const config = getConfig();
-    const adminPassword = process.env.ADMIN_PASSWORD || config.adminConfig?.adminPassword || 'admin888';
+    const adminPassword = (process.env.ADMIN_PASSWORD || config.adminConfig?.adminPassword || 'admin888').trim().replace(/^["']|["']$/g, '');
     const adminIds = (config.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+    const suppliedPass = (password || '').trim().replace(/^["']|["']$/g, '');
 
     // 1. 优先校验管理员密码（适用于独立网页控制台 /admin 及管理员口令登录）
-    if (password && password === adminPassword) {
+    if (suppliedPass && suppliedPass === adminPassword) {
+        // 若同时传入了 Telegram 用户 ID，自动将其写入管理员白名单并提升角色
+        if (tgUserId) {
+            const tgIdStr = String(tgUserId);
+            if (!adminIds.includes(tgIdStr)) {
+                if (!config.adminConfig) config.adminConfig = { adminPassword, adminTelegramIds: [] };
+                if (!config.adminConfig.adminTelegramIds) config.adminConfig.adminTelegramIds = [];
+                config.adminConfig.adminTelegramIds.push(tgIdStr);
+                saveConfig(config);
+            }
+            const uData = getUsersData();
+            const uKey = 'tg_' + tgIdStr;
+            if (uData.users && uData.users[uKey]) {
+                uData.users[uKey].role = 'admin';
+                uData.users[uKey].isPro = true;
+                saveUsersData(uData);
+            }
+        }
         return res.json({
             success: true,
             token: 'admin_tok_' + Buffer.from(adminPassword).toString('base64'),
@@ -780,7 +800,7 @@ function verifyAdminAuth(req, res, next) {
         token = rawHeader.slice(7).trim();
     }
     const config = getConfig();
-    const adminPassword = config.adminConfig?.adminPassword || 'admin888';
+    const adminPassword = (process.env.ADMIN_PASSWORD || config.adminConfig?.adminPassword || 'admin888').trim().replace(/^["']|["']$/g, '');
     const adminIds = (config.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
     const expectedToken = 'admin_tok_' + Buffer.from(adminPassword).toString('base64');
 

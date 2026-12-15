@@ -40,6 +40,9 @@ class TelegramBotManager {
         // 会话等待用户输入提问的状态管理 (chatId -> { fortune, typeKey, stickIndex, timestamp })
         this.userPendingQuestions = new Map();
 
+        // 会话等待输入管理员认证口令的状态管理 (chatId -> { userId, timestamp })
+        this.pendingAdminAuth = new Map();
+
         // 预加载八大签种数据
         this.fortuneData = {};
         this.loadFortuneData();
@@ -441,6 +444,49 @@ class TelegramBotManager {
             this.userPendingQuestions.delete(chatId);
             await this.executeAIInterpretation(chatId, pending.typeKey, pending.stickIndex, text, pending.messageId);
             return;
+        }
+
+        // 1.5 检查该用户是否处于“等待输入管理员认证口令”的状态
+        if (this.pendingAdminAuth.has(chatId)) {
+            if (text === '/cancel') {
+                this.pendingAdminAuth.delete(chatId);
+                await this.sendMessage(chatId, '已取消管理员身份认证。');
+                return;
+            }
+            if (!text.startsWith('/')) {
+                this.pendingAdminAuth.delete(chatId);
+                const suppliedPass = text.trim().replace(/^["']|["']$/g, '');
+                const config = this.getCurrentConfig();
+                const adminPassword = (process.env.ADMIN_PASSWORD || config?.adminConfig?.adminPassword || 'admin888').trim().replace(/^["']|["']$/g, '');
+
+                if (suppliedPass === adminPassword) {
+                    user.role = 'admin';
+                    user.isPro = true;
+                    const tgIdStr = String(user.tgId || (tgUser && tgUser.id) || user.id.replace(/^tg_/, ''));
+                    if (!config.adminConfig) config.adminConfig = { adminPassword, adminTelegramIds: [] };
+                    if (!config.adminConfig.adminTelegramIds) config.adminConfig.adminTelegramIds = [];
+                    if (!config.adminConfig.adminTelegramIds.map(String).includes(tgIdStr)) {
+                        config.adminConfig.adminTelegramIds.push(tgIdStr);
+                    }
+                    if (typeof this.saveConfig === 'function') {
+                        this.saveConfig(config);
+                    }
+                    if (typeof this.saveUsersData === 'function') {
+                        const usersData = typeof this.getUsersData === 'function' ? this.getUsersData() : { users: {} };
+                        if (usersData && usersData.users && usersData.users[user.id]) {
+                            usersData.users[user.id].role = 'admin';
+                            usersData.users[user.id].isPro = true;
+                            this.saveUsersData(usersData);
+                        }
+                    }
+                    await this.sendMessage(chatId, `🎉 <b>管理员口令验证成功！</b>\n已为您的账号（ID: <code>${tgIdStr}</code>）开通管理员权限并登记至白名单。`);
+                    await this.handleAdminCommand(chatId, user, '/admin');
+                    return;
+                } else {
+                    await this.sendMessage(chatId, `❌ <b>管理员认证失败</b>\n认证口令错误，未能解锁管理后台。\n如需重新验证，请发送 /admin 重试。`);
+                    return;
+                }
+            }
         }
 
         // 2. 指令：/start
@@ -993,13 +1039,57 @@ class TelegramBotManager {
      * 管理员快捷控制与指令处理
      */
     async handleAdminCommand(chatId, user, cmdText) {
-        const isAdmin = typeof this.isUserAdmin === 'function' ? this.isUserAdmin(user, { id: user.tgId }) : user.role === 'admin';
-        if (!isAdmin) {
-            await this.sendMessage(chatId, '⚠️ 抱歉，您不是系统登记的管理员账号，无权访问管理后台。\n若需配置管理员，请在服务器环境变量 `TELEGRAM_ADMIN_IDS` 中添加您的 Telegram ID。');
-            return;
+        const config = this.getCurrentConfig();
+        const adminPassword = (process.env.ADMIN_PASSWORD || config?.adminConfig?.adminPassword || 'admin888').trim().replace(/^["']|["']$/g, '');
+        const adminIds = (config?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+        const userTgId = String(user?.tgId || user?.id?.replace(/^tg_/, '') || '');
+
+        let isAdmin = (typeof this.isUserAdmin === 'function' ? this.isUserAdmin(user, { id: user.tgId }) : user.role === 'admin');
+        if (!isAdmin && userTgId && adminIds.includes(userTgId)) {
+            isAdmin = true;
+            user.role = 'admin';
         }
 
-        const config = this.getCurrentConfig();
+        // 解析是否在指令中直接附带了密码：例如 /admin mypassword
+        const parts = (cmdText || '').trim().split(/\s+/);
+        const suppliedPass = parts.length > 1 ? parts.slice(1).join(' ').trim().replace(/^["']|["']$/g, '') : null;
+
+        if (!isAdmin) {
+            // 1. 如果用户在指令中直接附带了口令
+            if (suppliedPass) {
+                if (suppliedPass === adminPassword) {
+                    isAdmin = true;
+                    user.role = 'admin';
+                    user.isPro = true;
+                    if (!config.adminConfig) config.adminConfig = { adminPassword, adminTelegramIds: [] };
+                    if (!config.adminConfig.adminTelegramIds) config.adminConfig.adminTelegramIds = [];
+                    if (userTgId && !config.adminConfig.adminTelegramIds.map(String).includes(userTgId)) {
+                        config.adminConfig.adminTelegramIds.push(userTgId);
+                    }
+                    if (typeof this.saveConfig === 'function') {
+                        this.saveConfig(config);
+                    }
+                    if (typeof this.saveUsersData === 'function') {
+                        const usersData = typeof this.getUsersData === 'function' ? this.getUsersData() : { users: {} };
+                        if (usersData && usersData.users && usersData.users[user.id]) {
+                            usersData.users[user.id].role = 'admin';
+                            usersData.users[user.id].isPro = true;
+                            this.saveUsersData(usersData);
+                        }
+                    }
+                    await this.sendMessage(chatId, `🎉 <b>管理员口令验证成功！</b>\n已为您的账号（ID: <code>${userTgId}</code>）开通管理员权限并登记至白名单。\n\n`);
+                } else {
+                    await this.sendMessage(chatId, '❌ <b>管理员认证失败</b>\n认证口令不正确，请核对后重试。\n<i>（您也可以直接输入 /admin 然后根据提示输入口令）</i>');
+                    return;
+                }
+            } else {
+                // 2. 如果未附带口令，进入等待输入口令状态（绝对不提示任何默认口令）
+                this.pendingAdminAuth.set(chatId, { userId: user.id, timestamp: Date.now() });
+                await this.sendMessage(chatId, '🔐 <b>东方玄学 · 管理员身份认证</b>\n\n检测到您尚未激活管理员权限。\n\n<b>请输入管理员认证口令以解锁后台：</b>\n<i>（请直接回复您的口令，或发送 /cancel 取消）</i>');
+                return;
+            }
+        }
+
         const usersData = typeof this.getUsersData === 'function' ? this.getUsersData() : { users: {} };
         const ordersData = typeof this.getStarsOrders === 'function' ? this.getStarsOrders() : [];
         const totalUsers = Object.keys(usersData.users || {}).length;

@@ -2934,7 +2934,7 @@ def get_config():
             "siteConfig": {
                 "brandTitle": "☯️ 东方玄学 · 易道乾坤道场",
                 "brandBadge": "2.0 PRO",
-                "brandCrystal": "🔮",
+                "brandCrystal": "☯️",
                 "subtitle": "东方神算法道 · 诚心感应",
                 "dailyFreeTimes": 8,
                 "proDailyTimes": 20,
@@ -3345,19 +3345,22 @@ def qiming_slash_cmd(msg):
 def help_slash_cmd(msg):
     reply_user(msg, HELP_TEXT)
 
+# 管理员会话认证挂起状态
+pending_admin_auth = set()
+
 @tb.message_handler(commands=['admin'])
 def admin_slash_cmd(msg):
     text = (msg.text or '').strip()
     parts = text.split(maxsplit=1)
-    pwd_input = parts[1].strip() if len(parts) > 1 else ''
+    pwd_input = parts[1].strip().strip('"').strip("'") if len(parts) > 1 else ''
     sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
 
     cfg = get_config()
-    admin_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
+    admin_pwd = (os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')).strip().strip('"').strip("'")
     admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
 
     is_admin = sender_id in admin_ids
-    if not is_admin and pwd_input == admin_pwd:
+    if not is_admin and pwd_input and pwd_input == admin_pwd:
         if sender_id not in admin_ids:
             admin_ids.append(sender_id)
             if 'adminConfig' not in cfg:
@@ -3371,12 +3374,13 @@ def admin_slash_cmd(msg):
             save_users_data(u_data)
 
     if not is_admin:
+        pending_admin_auth.add(sender_id)
         reply_user(
             msg,
-            "🔐 *管理员身份验证*\n\n"
-            "您当前未在管理员白名单中。\n"
-            "请使用命令进行解锁：\n`/admin <管理员密码>`\n\n"
-            "*(系统默认初始密码为 `admin888`，可在后台控制台随时更改)*",
+            "🔐 *管理员身份认证*\n\n"
+            "检测到您尚未激活管理员权限。\n\n"
+            "*请输入管理员认证口令以解锁后台：*\n"
+            "_(您可以直接回复您的口令，或发送 `/admin <口令>`)_",
             parse_mode='Markdown'
         )
         return
@@ -3498,6 +3502,29 @@ def handle(msg):
     sbti_uid = sbti_user_key(msg)
     text = msg.text.strip() if msg.text else ''
     if not text: return
+
+    sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
+    if sender_id in pending_admin_auth and not text.startswith('/'):
+        pending_admin_auth.discard(sender_id)
+        cfg = get_config()
+        admin_pwd = (os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')).strip().strip('"').strip("'")
+        admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+        if text.strip().strip('"').strip("'") == admin_pwd:
+            if sender_id not in admin_ids:
+                admin_ids.append(sender_id)
+                if 'adminConfig' not in cfg:
+                    cfg['adminConfig'] = {}
+                cfg['adminConfig']['adminTelegramIds'] = admin_ids
+                save_config(cfg)
+            u_data = get_users_data()
+            if sender_id in u_data.get('users', {}):
+                u_data['users'][sender_id]['role'] = 'admin'
+                save_users_data(u_data)
+            reply_user(msg, "🎉 *管理员口令验证通过！*\n已为您的账号赋予管理员特权。\n请发送 /admin 开启控制中心。", parse_mode='Markdown')
+            return
+        else:
+            reply_user(msg, "❌ *管理员口令错误*，未能解锁管理后台。\n如需重试，请发送 /admin 。", parse_mode='Markdown')
+            return
 
     # 定期清理过期状态（防内存泄漏）
     for store in (date_type_wait, bazi_context, yinyuan_context, qiming_context, sbti_context):
