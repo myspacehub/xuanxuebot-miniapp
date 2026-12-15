@@ -1185,9 +1185,36 @@
             if (currentAdminToken) {
                 verifyAndEnterDashboard();
             } else {
-                showLoginView();
+                // 检查是否在 Telegram WebApp 环境中打开，如果是指定管理员 Telegram ID 则自动免密登录
+                const tgUser = window.Telegram?.WebApp?.initDataUnsafe?.user;
+                if (tgUser && tgUser.id) {
+                    autoLoginWithTelegramId(tgUser.id);
+                } else {
+                    showLoginView();
+                }
             }
         });
+
+        async function autoLoginWithTelegramId(tgUserId) {
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ tgUserId: String(tgUserId) })
+                });
+                const data = await res.json();
+                if (data.success && data.token) {
+                    currentAdminToken = data.token;
+                    localStorage.setItem('agy_admin_token', currentAdminToken);
+                    showToast('🎉 已通过 Telegram 管理员身份自动登录！');
+                    verifyAndEnterDashboard();
+                    return;
+                }
+            } catch (e) {
+                console.warn('Telegram 管理员自动鉴权跳过:', e);
+            }
+            showLoginView();
+        }
 
         function showLoginView() {
             document.getElementById('view-login').classList.remove('hidden');

@@ -2920,57 +2920,75 @@ CONFIG_FILE = os.path.join(DATA_DIR, 'config.json')
 ORDERS_FILE = os.path.join(DATA_DIR, 'stars_orders.json')
 
 def get_config():
+    cfg = None
     if os.path.exists(CONFIG_FILE):
         try:
             with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                 cfg = json.load(f)
                 if 'siteConfig' in cfg and 'brandTitle' in cfg['siteConfig']:
                     cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('AI好签', '东方玄学').replace('AI灵签', '东方玄学')
-                return cfg
         except Exception as e:
             logger.warning(f"读取 config.json 异常: {e}")
-    return {
-        "siteConfig": {
-            "brandTitle": "☯️ 东方玄学 · 易道乾坤道场",
-            "brandBadge": "2.0 PRO",
-            "brandCrystal": "🔮",
-            "subtitle": "东方神算法道 · 诚心感应",
-            "dailyFreeTimes": 8,
-            "proDailyTimes": 20,
-            "pointsPerDraw": 10,
-            "pointsPerInterpretation": 20,
-            "initialUserPoints": 50
-        },
-        "starsPackages": [
-            {
-                "id": "pkg_points_50",
-                "type": "points",
-                "stars": 10,
-                "points": 50,
-                "name": "功德仙丹包",
-                "desc": "充值 50 点功德积分，尊享 5 次深度解签推演",
-                "isPro": False
+    if not cfg:
+        cfg = {
+            "siteConfig": {
+                "brandTitle": "☯️ 东方玄学 · 易道乾坤道场",
+                "brandBadge": "2.0 PRO",
+                "brandCrystal": "🔮",
+                "subtitle": "东方神算法道 · 诚心感应",
+                "dailyFreeTimes": 8,
+                "proDailyTimes": 20,
+                "pointsPerDraw": 10,
+                "pointsPerInterpretation": 20,
+                "initialUserPoints": 50
             },
-            {
-                "id": "pkg_points_150",
-                "type": "points",
-                "stars": 25,
-                "points": 150,
-                "name": "功德无量包",
-                "desc": "超值充值 150 点功德积分，畅享命理因事深度推演",
-                "isPro": False
-            },
-            {
-                "id": "pkg_pro_lifetime",
-                "type": "pro",
-                "stars": 50,
-                "points": 500,
-                "name": "终身尊享缘主",
-                "desc": "永久解锁全部专属签种、赠500功德积分、每日 20 次免费求签与特权标识",
-                "isPro": True
+            "starsPackages": [
+                {
+                    "id": "pkg_points_50",
+                    "type": "points",
+                    "stars": 10,
+                    "points": 50,
+                    "name": "功德仙丹包",
+                    "desc": "充值 50 点功德积分，尊享 5 次深度解签推演",
+                    "isPro": False
+                },
+                {
+                    "id": "pkg_points_150",
+                    "type": "points",
+                    "stars": 25,
+                    "points": 150,
+                    "name": "功德无量包",
+                    "desc": "超值充值 150 点功德积分，畅享命理因事深度推演",
+                    "isPro": False
+                },
+                {
+                    "id": "pkg_pro_lifetime",
+                    "type": "pro",
+                    "stars": 50,
+                    "points": 500,
+                    "name": "终身尊享缘主",
+                    "desc": "永久解锁全部专属签种、赠500功德积分、每日 20 次免费求签与特权标识",
+                    "isPro": True
+                }
+            ],
+            "adminConfig": {
+                "adminPassword": "admin888",
+                "adminTelegramIds": []
             }
-        ]
-    }
+        }
+    
+    # 注入环境变量（ADMIN_PASSWORD 与 TELEGRAM_ADMIN_IDS 最高优先级）
+    if 'adminConfig' not in cfg:
+        cfg['adminConfig'] = {}
+    env_admin_pwd = os.environ.get('ADMIN_PASSWORD')
+    if env_admin_pwd:
+        cfg['adminConfig']['adminPassword'] = env_admin_pwd
+    env_admin_ids_str = os.environ.get('TELEGRAM_ADMIN_IDS') or os.environ.get('ADMIN_TELEGRAM_IDS') or os.environ.get('TELEGRAM_ADMIN_ID') or os.environ.get('ADMIN_IDS')
+    if env_admin_ids_str:
+        import re
+        env_ids = [s.strip() for s in re.split(r'[,，\s]+', env_admin_ids_str) if s.strip()]
+        cfg['adminConfig']['adminTelegramIds'] = list(dict.fromkeys([str(x) for x in cfg['adminConfig'].get('adminTelegramIds', [])] + env_ids))
+    return cfg
 
 def get_users_data():
     if os.path.exists(USERS_FILE):

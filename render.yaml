@@ -15,7 +15,9 @@ services:
       - key: NODE_ENV
         value: production
       - key: ADMIN_PASSWORD
-        value: admin888
+        sync: false
+      - key: TELEGRAM_ADMIN_IDS
+        sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: WEBAPP_URL

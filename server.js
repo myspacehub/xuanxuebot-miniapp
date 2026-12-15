@@ -145,12 +145,14 @@ function getConfig() {
     
     const cfg = cachedConfig;
     // 环境变量优先级更高
+    // 环境变量优先级更高（支持 ADMIN_PASSWORD 及多格式 Telegram ID 白名单）
     if (process.env.ADMIN_PASSWORD) {
         cfg.adminConfig.adminPassword = process.env.ADMIN_PASSWORD;
     }
-    if (process.env.TELEGRAM_ADMIN_IDS) {
-        const envIds = process.env.TELEGRAM_ADMIN_IDS.split(',').map(s => s.trim()).filter(Boolean);
-        cfg.adminConfig.adminTelegramIds = Array.from(new Set([...(cfg.adminConfig.adminTelegramIds || []), ...envIds]));
+    const envAdminIdsStr = process.env.TELEGRAM_ADMIN_IDS || process.env.ADMIN_TELEGRAM_IDS || process.env.TELEGRAM_ADMIN_ID || process.env.ADMIN_IDS || process.env.ADMIN_ID;
+    if (envAdminIdsStr) {
+        const envIds = envAdminIdsStr.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
+        cfg.adminConfig.adminTelegramIds = Array.from(new Set([...(cfg.adminConfig.adminTelegramIds || []).map(String), ...envIds]));
     }
     if (cfg.siteConfig) {
         if (!cfg.siteConfig.brandTitle || cfg.siteConfig.brandTitle.includes('AI好签') || cfg.siteConfig.brandTitle.includes('AI灵签')) {

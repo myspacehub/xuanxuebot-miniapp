@@ -1687,12 +1687,6 @@
 
         // 管理员控制台与事件
         showAdminModal() {
-            // 严格权限阻断：未在管理员白名单中的非指定用户绝对禁止打开管理后台
-            if (!AppState.isAdmin) {
-                console.warn('非指定管理员，禁止访问管理后台');
-                UI.showToast('⚠️ 抱歉，当前账号无管理员权限');
-                return;
-            }
             const modal = document.getElementById('admin-modal');
             if (!modal) return;
             modal.classList.remove('hidden');
@@ -1700,7 +1694,7 @@
             const floatBtn = document.getElementById('admin-float-btn');
             if (floatBtn) floatBtn.style.display = 'none';
 
-            if (AppState.adminToken) {
+            if (AppState.adminToken || (AppState.isAdmin && AppState.user?.tgId)) {
                 this.showAdminPanel();
             } else {
                 this.showAdminAuth();
