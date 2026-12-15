@@ -1,4 +1,4 @@
-# Render Blueprint for SBTI Mini App
+# Render Blueprint for 东方玄学 2.0 Mini App & Telegram Bot
 # https://render.com/docs/blueprint-spec
 
 services:
@@ -14,3 +14,15 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: ADMIN_PASSWORD
+        value: admin888
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: MINIMAX_API_KEY
+        sync: false
+      - key: MINIMAX_MODEL
+        value: MiniMax-Text-01
