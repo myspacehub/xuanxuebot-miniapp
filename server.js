@@ -1,30 +1,1620 @@
 const express = require('express');
 const path = require('path');
+const fs = require('fs');
+const db = require('./db');
+
+// 自动加载当前目录下的 .env 环境变量文件（如存在）
+function loadLocalEnv() {
+    const envPath = path.join(__dirname, '.env');
+    if (fs.existsSync(envPath)) {
+        try {
+            const content = fs.readFileSync(envPath, 'utf8');
+            content.split('\n').forEach(line => {
+                const trimmed = line.trim();
+                if (trimmed && !trimmed.startsWith('#')) {
+                    const eqIdx = trimmed.indexOf('=');
+                    if (eqIdx !== -1) {
+                        const key = trimmed.substring(0, eqIdx).trim();
+                        let val = trimmed.substring(eqIdx + 1).trim();
+                        // 去除引号包裹
+                        if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+                            val = val.slice(1, -1);
+                        }
+                        if (!process.env[key]) {
+                            process.env[key] = val;
+                        }
+                    }
+                }
+            });
+            console.log('✅ 已成功自动加载 .env 配置文件');
+        } catch (err) {
+            console.warn('⚠️ 读取 .env 失败:', err.message);
+        }
+    }
+}
+loadLocalEnv();
+
+// MiniMax API 配置
+const MINIMAX_API_KEY = process.env.MINIMAX_API_KEY || '';
+const MINIMAX_API_URL = process.env.MINIMAX_API_URL || 'https://api.minimax.io/v1/text/chatcompletion_v2';
+const MINIMAX_MODEL = process.env.MINIMAX_MODEL || 'MiniMax-Text-01';
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || '';
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
+// Enable CORS for Telegram and general WebApp access
 app.use((req, res, next) => {
     res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept');
+    res.header('Access-Control-Allow-Headers', 'Origin, X-Requested-With, Content-Type, Accept, Authorization');
+    res.header('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    if (req.method === 'OPTIONS') {
+        return res.sendStatus(200);
+    }
     next();
 });
 
-// 服务 public 目录（SBTI纯前端应用）
-app.use(express.static(path.join(__dirname, 'public')));
+// Parse JSON bodies
+app.use(express.json());
 
-// 首页
+// Serve static files with no-cache headers for scripts, styles and html
+app.use(express.static(path.join(__dirname, 'public'), {
+    setHeaders: (res, filePath) => {
+        if (filePath.endsWith('.html') || filePath.endsWith('.js') || filePath.endsWith('.css')) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.setHeader('Pragma', 'no-cache');
+            res.setHeader('Expires', '0');
+        }
+    }
+}));
+
+// Main route - Mini App entry point
 app.get('/', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
-// 健康检查
-app.get('/health', (req, res) => {
-    res.json({ status: 'ok', service: 'SBTI 2026 Mini App' });
+// ========================================
+// 用户数据管理与安全写入 (双端与数据库持久化)
+// ========================================
+
+const USERS_FILE = path.join(__dirname, 'data', 'users.json');
+const CONFIG_FILE = path.join(__dirname, 'data', 'config.json');
+const ORDERS_FILE = path.join(__dirname, 'data', 'stars_orders.json');
+
+let cachedConfig = null;
+let cachedUsers = null;
+let cachedOrders = null;
+
+function getStarsOrders() {
+    if (cachedOrders) return cachedOrders;
+    try {
+        if (fs.existsSync(ORDERS_FILE)) {
+            const content = fs.readFileSync(ORDERS_FILE, 'utf8');
+            const data = JSON.parse(content);
+            cachedOrders = Array.isArray(data) ? data : (data.orders || []);
+            return cachedOrders;
+        }
+    } catch (e) {
+        console.error('读取 Stars 订单数据失败:', e.message);
+    }
+    cachedOrders = [];
+    return cachedOrders;
+}
+
+function saveStarsOrders(orders) {
+    cachedOrders = orders;
+    db.saveOrdersDataToDb(orders);
+    return true;
+}
+
+if (!fs.existsSync(path.dirname(USERS_FILE))) {
+    fs.mkdirSync(path.dirname(USERS_FILE), { recursive: true });
+}
+
+function initUsersFile() {
+    if (!fs.existsSync(USERS_FILE)) {
+        fs.writeFileSync(USERS_FILE, JSON.stringify({ users: {}, defaultTimes: 3 }, null, 2), 'utf8');
+    }
+}
+
+function getConfig() {
+    if (!cachedConfig) {
+        let cfg = null;
+        try {
+            if (fs.existsSync(CONFIG_FILE)) {
+                cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+            }
+        } catch (e) {
+            console.error('读取配置失败:', e.message);
+        }
+        if (!cfg) {
+            cfg = {
+                adminConfig: { adminPassword: 'admin888', adminTelegramIds: [] },
+                siteConfig: {},
+                uiTexts: {},
+                fortuneTypeSettings: {},
+                starsPackages: []
+            };
+        }
+        if (!cfg.adminConfig) cfg.adminConfig = { adminPassword: 'admin888', adminTelegramIds: [] };
+        cachedConfig = cfg;
+    }
+    
+    const cfg = cachedConfig;
+    // 环境变量优先级更高
+    if (process.env.ADMIN_PASSWORD) {
+        cfg.adminConfig.adminPassword = process.env.ADMIN_PASSWORD;
+    }
+    if (process.env.TELEGRAM_ADMIN_IDS) {
+        const envIds = process.env.TELEGRAM_ADMIN_IDS.split(',').map(s => s.trim()).filter(Boolean);
+        cfg.adminConfig.adminTelegramIds = Array.from(new Set([...(cfg.adminConfig.adminTelegramIds || []), ...envIds]));
+    }
+    if (cfg.siteConfig) {
+        if (!cfg.siteConfig.brandTitle || cfg.siteConfig.brandTitle.includes('AI好签')) {
+            cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || 'AI灵签').replace(/AI好签/g, 'AI灵签');
+        }
+    }
+    cfg.fortuneTypeSettings = normalizeFortuneSettings(cfg.fortuneTypeSettings);
+    return cfg;
+}
+
+function saveConfig(cfg) {
+    if (cfg && cfg.siteConfig && cfg.siteConfig.brandTitle) {
+        cfg.siteConfig.brandTitle = cfg.siteConfig.brandTitle.replace(/AI好签/g, 'AI灵签');
+    }
+    cachedConfig = cfg;
+    db.saveConfigToDb(cfg);
+    return true;
+}
+
+function getUsersData() {
+    if (cachedUsers) return cachedUsers;
+    initUsersFile();
+    try {
+        const content = fs.readFileSync(USERS_FILE, 'utf8');
+        cachedUsers = JSON.parse(content);
+        return cachedUsers;
+    } catch (e) {
+        console.error('读取用户数据异常，使用兜底结构:', e.message);
+        cachedUsers = { users: {}, defaultTimes: 3 };
+        return cachedUsers;
+    }
+}
+
+function saveUsersData(data) {
+    cachedUsers = data;
+    db.saveUsersDataToDb(data);
+}
+
+function isUserAdmin(user, tgUser = null) {
+    const cfg = getConfig();
+    const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+    const userTgId = (tgUser?.id ? String(tgUser.id) : null) || (user?.tgId ? String(user.tgId) : null) || (user?.id && user.id.startsWith('tg_') ? user.id.replace('tg_', '') : null);
+
+    if (adminIds.length > 0) {
+        return userTgId ? adminIds.includes(userTgId) : false;
+    }
+    return user?.role === 'admin';
+}
+
+function getOrCreateUser(userId, tgUser = null) {
+    const data = getUsersData();
+    const config = getConfig();
+    const today = new Date().toISOString().slice(0, 10);
+    let user = data.users[userId];
+
+    if (!user) {
+        const isAdmin = isUserAdmin(null, tgUser);
+        user = {
+            id: userId,
+            tgId: tgUser?.id ? String(tgUser.id) : null,
+            username: tgUser?.username || '',
+            nickname: tgUser?.first_name || '',
+            role: isAdmin ? 'admin' : 'user',
+            isPro: isAdmin ? true : false,
+            proExpireAt: null,
+            times: config.siteConfig.dailyFreeTimes || 3,
+            points: config.siteConfig.initialUserPoints || 50,
+            lastResetDate: today,
+            createdAt: new Date().toISOString(),
+            lastDrawAt: null,
+            totalDraws: 0
+        };
+        data.users[userId] = user;
+        saveUsersData(data);
+    } else {
+        // 每日重置免费求签次数
+        if (user.lastResetDate !== today) {
+            user.times = user.isPro ? (config.siteConfig.proDailyTimes || 20) : (config.siteConfig.dailyFreeTimes || 3);
+            user.lastResetDate = today;
+            saveUsersData(data);
+        }
+        // 检查 PRO 到期
+        if (user.isPro && user.proExpireAt && user.role !== 'admin') {
+            if (new Date(user.proExpireAt) < new Date()) {
+                user.isPro = false;
+                saveUsersData(data);
+            }
+        }
+        if (tgUser) {
+            let changed = false;
+            if (tgUser.username && user.username !== tgUser.username) {
+                user.username = tgUser.username;
+                changed = true;
+            }
+            if (tgUser.first_name && user.nickname !== tgUser.first_name) {
+                user.nickname = tgUser.first_name;
+                changed = true;
+            }
+            const isAdmin = isUserAdmin(user, tgUser);
+            if (isAdmin && user.role !== 'admin') {
+                user.role = 'admin';
+                user.isPro = true;
+                changed = true;
+            } else if (!isAdmin && user.role === 'admin') {
+                // 非指定用户ID禁止保留admin角色
+                user.role = 'user';
+                changed = true;
+            }
+            if (changed) saveUsersData(data);
+        } else {
+            // 没有 tgUser 的普通访问者检查
+            const isAdmin = isUserAdmin(user, null);
+            if (!isAdmin && user.role === 'admin') {
+                user.role = 'user';
+                saveUsersData(data);
+            }
+        }
+    }
+    return user;
+}
+
+global.fulfillStarsOrder = function(userId, packageId, orderId = null, chargeId = null) {
+    const config = getConfig();
+    const pkg = (config.starsPackages || []).find(p => p.id === packageId);
+    if (!pkg) return false;
+
+    getOrCreateUser(userId);
+    const data = getUsersData();
+    const user = data.users[userId];
+    if (!user) return false;
+
+    if (pkg.type === 'pro') {
+        user.isPro = true;
+        const durationDays = pkg.durationDays || 30;
+        const now = new Date();
+        const base = user.proExpireAt && new Date(user.proExpireAt) > now ? new Date(user.proExpireAt) : now;
+        base.setDate(base.getDate() + durationDays);
+        user.proExpireAt = base.toISOString();
+        user.times = Math.max(user.times, config.siteConfig.proDailyTimes || 20);
+    } else if (pkg.type === 'points') {
+        user.points = (user.points || 0) + (pkg.points || 100);
+    }
+    saveUsersData(data);
+
+    // 同步更新或新增 Stars 订单履约记录
+    const orders = getStarsOrders();
+    let order = null;
+    if (orderId) {
+        order = orders.find(o => o.orderId === orderId);
+    }
+    if (!order) {
+        order = {
+            orderId: orderId || `ORD_${Date.now()}_${Math.random().toString(36).substring(2, 7).toUpperCase()}`,
+            userId: user.id,
+            userName: user.name || user.id,
+            packageId: pkg.id,
+            packageName: pkg.name,
+            starsAmount: pkg.stars || 0,
+            type: pkg.type,
+            status: 'PAID',
+            createdAt: new Date().toISOString(),
+            paidAt: new Date().toISOString(),
+            telegramPaymentChargeId: chargeId,
+            isMock: !chargeId
+        };
+        orders.unshift(order);
+    } else {
+        order.status = 'PAID';
+        order.paidAt = new Date().toISOString();
+        if (chargeId) order.telegramPaymentChargeId = chargeId;
+    }
+    saveStarsOrders(orders);
+    return true;
+};
+
+// 签种类型规范与中文别名双向映射表
+const FORTUNE_KEY_MAP = {
+    'guanyin': 'guanyin',
+    '观音': 'guanyin',
+    '观音灵签': 'guanyin',
+    'guandi': 'guandi',
+    '关帝': 'guandi',
+    '关公': 'guandi',
+    '关帝灵签': 'guandi',
+    'yuelao': '月老',
+    '月老': '月老',
+    '月老灵签': '月老',
+    'tudigong': '土地公',
+    '土地公': '土地公',
+    '土地公灵签': '土地公',
+    'huangdaxian': '黄大仙',
+    '黄大仙': '黄大仙',
+    '黄大仙灵签': '黄大仙',
+    'wenchang': 'wenchang',
+    '文昌': 'wenchang',
+    '文昌签': 'wenchang',
+    'caishen': 'caishen',
+    '财神': 'caishen',
+    '财神签': 'caishen',
+    'taisui': 'taisui',
+    '太岁': 'taisui',
+    '太岁签': 'taisui'
+};
+
+const FORTUNE_NAME_MAP = {
+    'guanyin': '观音灵签',
+    'guandi': '关帝灵签',
+    '月老': '月老灵签',
+    'yuelao': '月老灵签',
+    '土地公': '土地公灵签',
+    'tudigong': '土地公灵签',
+    '黄大仙': '黄大仙灵签',
+    'huangdaxian': '黄大仙灵签',
+    'wenchang': '文昌帝君签',
+    'caishen': '五路财神签',
+    'taisui': '本命太岁签'
+};
+
+function resolveFortuneKey(fortunes, requestedType) {
+    if (!requestedType) return null;
+    const decoded = decodeURIComponent(requestedType);
+    if (fortunes[decoded]) return decoded;
+    const mapped = FORTUNE_KEY_MAP[decoded] || FORTUNE_KEY_MAP[decoded.toLowerCase()];
+    if (mapped && fortunes[mapped]) return mapped;
+    return null;
+}
+
+// 统一规范八大灵签元数据，提供跨端与多别名全量同步映射
+const CANONICAL_FORTUNE_TYPES = [
+    { id: 'guanyin', name: '观音灵签', icon: '🙏', defaultPro: false, aliases: ['guanyin', '观音灵签', '观音'] },
+    { id: 'guandi', name: '关帝灵签', icon: '⚔️', defaultPro: false, aliases: ['guandi', '关帝灵签', '关帝'] },
+    { id: '月老', name: '月老灵签', icon: '💕', defaultPro: false, aliases: ['月老', 'yuelao', '月老灵签'] },
+    { id: '土地公', name: '土地公灵签', icon: '🏠', defaultPro: false, aliases: ['土地公', 'tudi', 'tudigong', '土地公灵签'] },
+    { id: '黄大仙', name: '黄大仙灵签', icon: '✨', defaultPro: false, aliases: ['黄大仙', 'huangdaxian', '黄大仙灵签'] },
+    { id: 'wenchang', name: '文昌签', icon: '📚', defaultPro: true, aliases: ['wenchang', '文昌', '文昌签', '文昌帝君签'] },
+    { id: 'caishen', name: '财神签', icon: '💰', defaultPro: true, aliases: ['caishen', '财神', '财神签', '正财神签', '五路财神签'] },
+    { id: 'taisui', name: '太岁签', icon: '🐰', defaultPro: true, aliases: ['taisui', '太岁', '太岁签', '值年太岁签', '本命太岁签'] }
+];
+
+function normalizeFortuneSettings(existing = {}, incoming = null) {
+    const normalized = {};
+
+    for (const item of CANONICAL_FORTUNE_TYPES) {
+        // 1. 优先检查 incoming 中是否有该签种（主键或任何别名）的最新提交
+        let matched = null;
+        if (incoming && typeof incoming === 'object') {
+            for (const alias of [item.id, ...item.aliases]) {
+                if (incoming[alias] && typeof incoming[alias] === 'object') {
+                    matched = incoming[alias];
+                    break;
+                }
+            }
+        }
+
+        // 2. 如果 incoming 未指定，再在已有配置 existing 中查找
+        if (!matched && existing && typeof existing === 'object') {
+            for (const alias of [item.id, ...item.aliases]) {
+                if (existing[alias] && typeof existing[alias] === 'object') {
+                    matched = existing[alias];
+                    break;
+                }
+            }
+        }
+
+        let isPro = item.defaultPro;
+        if (matched) {
+            if (typeof matched.isPro === 'boolean') {
+                isPro = matched.isPro;
+            } else if (typeof matched.proOnly === 'boolean') {
+                isPro = matched.proOnly;
+            }
+        }
+
+        const entry = {
+            id: item.id,
+            name: item.name,
+            icon: item.icon,
+            isPro: isPro,
+            proOnly: isPro
+        };
+
+        normalized[item.id] = entry;
+        for (const alias of item.aliases) {
+            normalized[alias] = entry;
+        }
+    }
+
+    return normalized;
+}
+
+// ========================================
+// 系统配置与用户管理 API
+// ========================================
+
+// 获取公开前端配置（文案、按钮、Stars套餐、签种PRO设置）
+app.get('/api/config', (req, res) => {
+    const config = getConfig();
+    const siteConfig = Object.assign({}, config.siteConfig || {});
+    siteConfig.brandTitle = (siteConfig.brandTitle || 'AI灵签').replace(/AI好签/g, 'AI灵签');
+    res.json({
+        success: true,
+        siteConfig: siteConfig,
+        uiTexts: config.uiTexts,
+        starsPackages: config.starsPackages,
+        fortuneTypeSettings: config.fortuneTypeSettings
+    });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
-    console.log(`🔮 SBTI 2026 疯狂指数测试 Mini App`);
-    console.log(`🌐 运行中: http://localhost:${PORT}`);
-    console.log(`🚀 部署模式: Render`);
+app.all('/api/user/:userId', (req, res) => {
+    const userId = req.params.userId;
+    let tgUser = null;
+    if (req.body && req.body.tgUser) {
+        tgUser = req.body.tgUser;
+    } else if (req.query.tgUser) {
+        try {
+            tgUser = JSON.parse(req.query.tgUser);
+        } catch (e) {}
+    }
+    const user = getOrCreateUser(userId, tgUser);
+    const isAdmin = isUserAdmin(user, tgUser);
+    res.json({
+        success: true,
+        user: {
+            id: user.id,
+            role: isAdmin ? 'admin' : (user.role === 'admin' ? 'user' : (user.role || 'user')),
+            isAdmin: !!isAdmin,
+            isPro: isAdmin ? true : (user.isPro || false),
+            proExpireAt: user.proExpireAt || null,
+            times: user.times,
+            points: user.points || 0,
+            nickname: user.nickname || '',
+            username: user.username || '',
+            lastDrawAt: user.lastDrawAt
+        }
+    });
 });
+
+app.get('/api/user/:userId/times', (req, res) => {
+    const userId = req.params.userId;
+    const user = getOrCreateUser(userId);
+    res.json({
+        success: true,
+        times: user.times,
+        points: user.points || 0,
+        isPro: user.isPro || false,
+        lastDrawAt: user.lastDrawAt
+    });
+});
+
+app.post('/api/user/:userId/draw', (req, res) => {
+    const userId = req.params.userId;
+    const { type, usePoints } = req.body || {};
+    const config = getConfig();
+    const data = getUsersData();
+    const user = getOrCreateUser(userId);
+
+    const fortunes = require('./data/fortunes.json');
+    const requestedKey = resolveFortuneKey(fortunes, type) || type;
+    const fortuneSettings = config.fortuneTypeSettings || {};
+    const typeSetting = fortuneSettings[requestedKey] || fortuneSettings[type] || {};
+    const isProStick = typeSetting.isPro === true || typeSetting.proOnly === true;
+
+    const pointsPerDraw = config.siteConfig.pointsPerDraw || 10;
+
+    // 1. PRO 专属签种拦截与鉴权
+    if (isProStick && !user.isPro && user.role !== 'admin') {
+        if (usePoints) {
+            if ((user.points || 0) < pointsPerDraw) {
+                return res.json({
+                    success: false,
+                    needRecharge: true,
+                    needPro: true,
+                    msg: `功德积分不足（需 ${pointsPerDraw} 积分），请使用 Telegram Stars 充值积分或升级 PRO 尊享！`,
+                    userPoints: user.points || 0,
+                    pointsCost: pointsPerDraw
+                });
+            }
+            user.points -= pointsPerDraw;
+        } else {
+            return res.json({
+                success: false,
+                needPro: true,
+                pointsCost: pointsPerDraw,
+                userPoints: user.points || 0,
+                msg: '此签为 PRO 尊享专属签种，开通 PRO 会员或消耗功德积分即可请示！'
+            });
+        }
+    } else {
+        // 2. 常规签种或已具 PRO 权限
+        if (user.times > 0) {
+            user.times -= 1;
+        } else {
+            // 免费配额用尽，尝试抵扣积分
+            if ((user.points || 0) >= pointsPerDraw) {
+                user.points -= pointsPerDraw;
+            } else {
+                return res.json({
+                    success: false,
+                    needRecharge: true,
+                    msg: `今日免费求签福报已满（剩余0次），且积分不足（需 ${pointsPerDraw} 积分），请使用 Stars 充值或升级 PRO 尊享！`,
+                    times: 0,
+                    points: user.points || 0,
+                    pointsCost: pointsPerDraw
+                });
+            }
+        }
+    }
+
+    user.lastDrawAt = new Date().toISOString();
+    user.totalDraws = (user.totalDraws || 0) + 1;
+    saveUsersData(data);
+
+    res.json({
+        success: true,
+        times: user.times,
+        points: user.points,
+        isPro: user.isPro,
+        lastDrawAt: user.lastDrawAt
+    });
+});
+
+// ========================================
+// Telegram Stars 支付系统 API
+// ========================================
+
+// ========================================
+// Telegram Stars 支付系统 API
+// ========================================
+
+app.post('/api/stars/create-invoice', async (req, res) => {
+    const { userId, packageId, userName } = req.body || {};
+    const config = getConfig();
+    const pkg = (config.starsPackages || []).find(p => p.id === packageId);
+    if (!pkg) {
+        return res.status(400).json({ success: false, error: '无效的套餐ID' });
+    }
+
+    const orderId = `ORD_${Date.now()}_${Math.random().toString(36).substring(2, 7).toUpperCase()}`;
+    const payload = JSON.stringify({ userId, packageId, orderId, time: Date.now() });
+
+    // 记录初始订单为 PENDING
+    const orders = getStarsOrders();
+    orders.unshift({
+        orderId,
+        userId: userId || 'anonymous',
+        userName: userName || userId || '尊客',
+        packageId: pkg.id,
+        packageName: pkg.name,
+        starsAmount: pkg.stars || 0,
+        type: pkg.type,
+        status: 'PENDING',
+        createdAt: new Date().toISOString(),
+        paidAt: null,
+        telegramPaymentChargeId: null,
+        isMock: false
+    });
+    saveStarsOrders(orders);
+
+    try {
+        const currentBotToken = process.env.TELEGRAM_BOT_TOKEN || config.adminConfig?.telegramBotToken;
+    if (global.botInstance && currentBotToken && currentBotToken !== 'your_telegram_bot_token_here') {
+        global.botInstance.token = currentBotToken;
+            const invoiceLink = await global.botInstance.createInvoiceLink(
+                `AI灵签 · ${pkg.name}`,
+                pkg.description || `开通 ${pkg.name}`,
+                payload,
+                pkg.stars
+            );
+            return res.json({ success: true, orderId, invoiceLink, isMock: false, pkg });
+        }
+    } catch (e) {
+        console.warn('[Stars Invoice] Bot创建原生发票链接异常，提供沙盒支付兜底:', e.message);
+    }
+
+    // Web 端或未配 Bot Token 时的模拟沙盒支付链接
+    res.json({
+        success: true,
+        orderId,
+        invoiceLink: null,
+        isMock: true,
+        pkg,
+        mockMessage: '当前为网页端或沙盒环境，点击即可确认扣除/模拟发放 Stars 权益'
+    });
+});
+
+app.post('/api/stars/confirm-payment', (req, res) => {
+    const { userId, packageId, orderId, telegramPaymentChargeId } = req.body || {};
+    const success = global.fulfillStarsOrder(userId, packageId, orderId, telegramPaymentChargeId);
+    if (success) {
+        const user = getOrCreateUser(userId);
+        res.json({
+            success: true,
+            user: {
+                id: user.id,
+                role: user.role,
+                isPro: user.isPro,
+                times: user.times,
+                points: user.points,
+                proExpireAt: user.proExpireAt
+            },
+            message: '🎉 Telegram Stars 支付验证成功！您的专属权益已立即到账！'
+        });
+    } else {
+        res.status(400).json({ success: false, error: '订单核验失败' });
+    }
+});
+
+app.post('/api/stars/simulate-pay', (req, res) => {
+    const { userId, packageId, orderId } = req.body || {};
+    const success = global.fulfillStarsOrder(userId, packageId, orderId);
+    if (success) {
+        const user = getOrCreateUser(userId);
+        res.json({
+            success: true,
+            user: {
+                id: user.id,
+                role: user.role,
+                isPro: user.isPro,
+                times: user.times,
+                points: user.points,
+                proExpireAt: user.proExpireAt
+            },
+            message: '🎉 支付/模拟充值成功！权益已生效'
+        });
+    } else {
+        res.status(400).json({ success: false, error: '充值履约失败' });
+    }
+});
+
+// 管理员获取全部 Stars 交易流水与财务看板
+app.get('/api/admin/orders', verifyAdminAuth, (req, res) => {
+    const orders = getStarsOrders();
+    const paidOrders = orders.filter(o => o.status === 'PAID');
+    const totalStars = paidOrders.reduce((sum, o) => sum + (Number(o.starsAmount) || 0), 0);
+    
+    // 今日成功流水
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const todayOrders = paidOrders.filter(o => o.paidAt && o.paidAt.startsWith(todayStr));
+    const todayStars = todayOrders.reduce((sum, o) => sum + (Number(o.starsAmount) || 0), 0);
+
+    res.json({
+        success: true,
+        stats: {
+            totalOrders: orders.length,
+            paidCount: paidOrders.length,
+            totalStars,
+            todayCount: todayOrders.length,
+            todayStars
+        },
+        orders
+    });
+});
+
+// 管理员清0全部财务流水与订单记录 (高危操作，严格验证)
+app.post('/api/admin/orders/reset', verifyAdminAuth, async (req, res) => {
+    const { confirmText } = req.body || {};
+    if (confirmText !== 'CLEAR_ORDERS') {
+        return res.status(400).json({ success: false, error: '请在确认框中输入 CLEAR_ORDERS 以确认清0所有财务流水！' });
+    }
+
+    cachedOrders = [];
+    await db.clearAllOrdersInDb();
+
+    res.json({
+        success: true,
+        message: '财务流水与订单记录已全部清0重置成功！',
+        stats: {
+            totalOrders: 0,
+            paidCount: 0,
+            totalStars: 0,
+            todayCount: 0,
+            todayStars: 0
+        },
+        orders: []
+    });
+});
+
+// ========================================
+// 管理员后台系统 (Admin Dashboard APIs)
+// ========================================
+
+app.post('/api/admin/login', (req, res) => {
+    const { password, tgUserId } = req.body || {};
+    const config = getConfig();
+    const adminPassword = process.env.ADMIN_PASSWORD || config.adminConfig?.adminPassword || 'admin888';
+    const adminIds = (config.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+
+    // 1. 优先校验管理员密码（适用于独立网页控制台 /admin 及管理员口令登录）
+    if (password && password === adminPassword) {
+        return res.json({
+            success: true,
+            token: 'admin_tok_' + Buffer.from(adminPassword).toString('base64'),
+            message: '管理员身份认证成功'
+        });
+    }
+
+    // 2. Telegram Mini App 免密白名单自动校验
+    if (tgUserId && adminIds.includes(String(tgUserId))) {
+        return res.json({
+            success: true,
+            token: 'admin_tg_' + tgUserId,
+            message: 'Telegram 管理员白名单验证成功'
+        });
+    }
+
+    // 3. 如果提供了密码但密码不匹配
+    if (password) {
+        return res.status(401).json({ success: false, error: '管理员认证口令错误，请核对后重试' });
+    }
+
+    return res.status(403).json({ success: false, error: '非指定管理员或未提供有效认证凭证' });
+});
+
+function verifyAdminAuth(req, res, next) {
+    let rawHeader = req.headers['authorization'] || req.headers['x-admin-token'] || '';
+    let token = rawHeader;
+    if (rawHeader.startsWith('Bearer ')) {
+        token = rawHeader.slice(7).trim();
+    }
+    const config = getConfig();
+    const adminPassword = config.adminConfig?.adminPassword || 'admin888';
+    const adminIds = (config.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+    const expectedToken = 'admin_tok_' + Buffer.from(adminPassword).toString('base64');
+
+    // 1. 如果持有主管理员密码 Token，直接通过（适用于独立网页控制台）
+    if (token && token === expectedToken) {
+        return next();
+    }
+
+    // 2. 如果持有 Telegram 管理员身份凭证
+    if (token && token.startsWith('admin_tg_')) {
+        const tgId = token.replace('admin_tg_', '');
+        if (adminIds.length > 0) {
+            if (adminIds.includes(tgId)) {
+                return next();
+            }
+            return res.status(403).json({ success: false, error: '非指定管理员，禁止访问管理后台' });
+        }
+        return next();
+    }
+
+    res.status(403).json({ success: false, error: '未授权：需要管理员权限' });
+}
+
+app.get('/api/admin/data', verifyAdminAuth, (req, res) => {
+    const data = getUsersData();
+    const config = getConfig();
+    const usersList = Object.values(data.users);
+    const stats = {
+        totalUsers: usersList.length,
+        proUsers: usersList.filter(u => u.isPro).length,
+        totalDraws: usersList.reduce((acc, u) => acc + (u.totalDraws || 0), 0),
+        totalPoints: usersList.reduce((acc, u) => acc + (u.points || 0), 0)
+    };
+    res.json({
+        success: true,
+        users: data.users,
+        config: config,
+        stats: stats
+    });
+});
+
+app.post('/api/admin/user/update', verifyAdminAuth, (req, res) => {
+    const userId = req.body?.userId || req.body?.targetUserId;
+    const updates = req.body?.updates || req.body?.updateFields || {};
+    const data = getUsersData();
+    let user = data.users[userId];
+    if (!user) {
+        return res.status(404).json({ success: false, error: '用户不存在' });
+    }
+
+    if (typeof updates.times === 'number') user.times = updates.times;
+    if (typeof updates.points === 'number') user.points = updates.points;
+    if (typeof updates.isPro === 'boolean') user.isPro = updates.isPro;
+    if (updates.role && ['admin', 'pro', 'user'].includes(updates.role)) {
+        user.role = updates.role;
+        // 同步维护 adminTelegramIds 白名单
+        const cfg = getConfig();
+        if (!cfg.adminConfig) cfg.adminConfig = { adminPassword: 'admin888', adminTelegramIds: [] };
+        if (!Array.isArray(cfg.adminConfig.adminTelegramIds)) cfg.adminConfig.adminTelegramIds = [];
+        const userTgId = user.tgId ? String(user.tgId) : (userId.startsWith('tg_') ? userId.replace('tg_', '') : null);
+
+        if (userTgId) {
+            if (updates.role === 'admin') {
+                if (!cfg.adminConfig.adminTelegramIds.includes(userTgId)) {
+                    cfg.adminConfig.adminTelegramIds.push(userTgId);
+                    saveConfig(cfg);
+                }
+            } else {
+                if (cfg.adminConfig.adminTelegramIds.includes(userTgId)) {
+                    cfg.adminConfig.adminTelegramIds = cfg.adminConfig.adminTelegramIds.filter(id => id !== userTgId);
+                    saveConfig(cfg);
+                }
+            }
+        }
+    }
+
+    saveUsersData(data);
+    res.json({ success: true, user });
+});
+
+// 单个删除缘主档案
+app.post(['/api/admin/user/delete', '/api/admin/user/:userId/delete'], verifyAdminAuth, async (req, res) => {
+    const targetUserId = req.params?.userId || req.body?.userId || req.body?.targetUserId;
+    if (!targetUserId) {
+        return res.status(400).json({ success: false, error: '缺少目标缘主ID' });
+    }
+
+    const data = getUsersData();
+    const user = data.users[targetUserId];
+    if (!user) {
+        return res.status(404).json({ success: false, error: '缘主不存在或已被删除' });
+    }
+
+    // 安全防护：禁止删除系统管理员或白名单管理员账号
+    const cfg = getConfig();
+    const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+    const userTgId = user.tgId ? String(user.tgId) : (String(targetUserId).startsWith('tg_') ? String(targetUserId).replace('tg_', '') : null);
+
+    if (user.role === 'admin' || (userTgId && adminIds.includes(userTgId))) {
+        return res.status(403).json({ success: false, error: '安全拦截：该账号为系统管理员，禁止直接删除！如需删除请先降级为其权限' });
+    }
+
+    delete data.users[targetUserId];
+    saveUsersData(data);
+    await db.deleteUserFromDb(targetUserId);
+
+    res.json({
+        success: true,
+        message: `缘主 [${targetUserId}] 已成功删除`,
+        deletedUserId: targetUserId,
+        remainingCount: Object.keys(data.users).length
+    });
+});
+
+// 批量删除缘主档案（支持多选批量删除）
+app.post('/api/admin/users/batch-delete', verifyAdminAuth, async (req, res) => {
+    const userIds = req.body?.userIds || [];
+    if (!Array.isArray(userIds) || userIds.length === 0) {
+        return res.status(400).json({ success: false, error: '请提供待删除的缘主ID数组 (userIds)' });
+    }
+
+    const data = getUsersData();
+    const cfg = getConfig();
+    const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+
+    const deletedIds = [];
+    const skippedAdmins = [];
+
+    for (const uid of userIds) {
+        const u = data.users[uid];
+        if (!u) continue;
+
+        const userTgId = u.tgId ? String(u.tgId) : (String(uid).startsWith('tg_') ? String(uid).replace('tg_', '') : null);
+        if (u.role === 'admin' || (userTgId && adminIds.includes(userTgId))) {
+            skippedAdmins.push(uid);
+            continue; // 跳过管理员，防止意外删库误伤自身
+        }
+
+        delete data.users[uid];
+        deletedIds.push(uid);
+    }
+
+    if (deletedIds.length > 0) {
+        saveUsersData(data);
+        await db.deleteUsersFromDb(deletedIds);
+    }
+
+    res.json({
+        success: true,
+        message: `批量删除完成：成功删除 ${deletedIds.length} 位缘主${skippedAdmins.length > 0 ? `，已自动安全跳过 ${skippedAdmins.length} 位管理员账号` : ''}`,
+        deletedCount: deletedIds.length,
+        deletedIds,
+        skippedAdmins,
+        remainingCount: Object.keys(data.users).length
+    });
+});
+
+// 管理员清0全部普通用户数据 (自动保留系统管理员账号与白名单配置，防止误删管理权限)
+app.post('/api/admin/users/reset', verifyAdminAuth, async (req, res) => {
+    const { confirmText } = req.body || {};
+    if (confirmText !== 'CLEAR_USERS') {
+        return res.status(400).json({ success: false, error: '请在确认框中输入 CLEAR_USERS 以确认清0全部用户数据！' });
+    }
+
+    const data = getUsersData();
+    const cfg = getConfig();
+    const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+
+    const preservedUsers = {};
+    const preservedUids = [];
+    let clearedCount = 0;
+
+    for (const [uid, u] of Object.entries(data.users || {})) {
+        const userTgId = u.tgId ? String(u.tgId) : (String(uid).startsWith('tg_') ? String(uid).replace('tg_', '') : null);
+        const isAdmin = u.role === 'admin' || (userTgId && adminIds.includes(userTgId));
+
+        if (isAdmin) {
+            preservedUsers[uid] = u;
+            preservedUids.push(uid);
+        } else {
+            clearedCount++;
+        }
+    }
+
+    data.users = preservedUsers;
+    saveUsersData(data);
+    await db.clearNonAdminUsersInDb(preservedUids);
+
+    res.json({
+        success: true,
+        message: `用户数据已完成清0：已清理 ${clearedCount} 位普通缘主，安全保留 ${preservedUids.length} 位管理员账号`,
+        clearedCount,
+        preservedCount: preservedUids.length,
+        remainingUsers: preservedUsers
+    });
+});
+
+app.post('/api/admin/config/update', verifyAdminAuth, (req, res) => {
+    // 兼容 { siteConfig, ... } 以及 { newConfig: { siteConfig, ... } }
+    const payload = req.body?.newConfig || req.body || {};
+    const { siteConfig, uiTexts, fortuneTypeSettings, starsPackages, adminConfig } = payload;
+    const currentConfig = getConfig();
+
+    if (siteConfig) currentConfig.siteConfig = { ...currentConfig.siteConfig, ...siteConfig };
+    if (uiTexts) currentConfig.uiTexts = { ...currentConfig.uiTexts, ...uiTexts };
+    if (fortuneTypeSettings) currentConfig.fortuneTypeSettings = normalizeFortuneSettings(currentConfig.fortuneTypeSettings, fortuneTypeSettings);
+    if (starsPackages) currentConfig.starsPackages = starsPackages;
+    if (adminConfig) currentConfig.adminConfig = { ...currentConfig.adminConfig, ...adminConfig };
+
+    const ok = saveConfig(currentConfig);
+    if (ok) {
+        res.json({ success: true, config: currentConfig });
+    } else {
+        res.status(500).json({ success: false, error: '保存配置异常' });
+    }
+});
+
+// ========================================
+// 独立管理员网页门户路由与数据库管理 API
+// ========================================
+
+// 独立管理员主页 (Web Admin Portal)
+app.get('/admin', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+app.get('/admin.html', (req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
+
+
+
+// 获取外部数据库运行状态（Neon / Render PostgreSQL / Local JSON）
+app.get('/api/admin/db/status', verifyAdminAuth, (req, res) => {
+    res.json({ success: true, status: db.getStatus() });
+});
+
+// 网页端在线热连接外部数据库（自动建表并同步现有数据）
+app.post('/api/admin/db/connect', verifyAdminAuth, async (req, res) => {
+    const { databaseUrl } = req.body || {};
+    if (!databaseUrl || typeof databaseUrl !== 'string' || !databaseUrl.trim()) {
+        return res.status(400).json({ success: false, error: '请提供有效的 DATABASE_URL 数据库连接串' });
+    }
+    try {
+        const result = await db.initDatabase(databaseUrl.trim());
+        if (result.connected) {
+            // 将当前内存与本地配置一键全量持久化至新接入的数据库
+            await db.saveConfigToDb(getConfig());
+            await db.saveUsersDataToDb(getUsersData());
+            await db.saveOrdersDataToDb(getStarsOrders());
+            return res.json({
+                success: true,
+                status: db.getStatus(),
+                message: `成功连接至 ${result.type} 数据库！已完成双向数据持久化与自动建表。`
+            });
+        } else {
+            return res.status(500).json({
+                success: false,
+                error: result.error || '连接外部数据库失败，请检查连接串与网络权限'
+            });
+        }
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// 双端全量数据即时双向同步接口
+app.post('/api/admin/db/sync', verifyAdminAuth, async (req, res) => {
+    try {
+        const dbConfig = await db.loadConfigFromDb();
+        if (dbConfig) {
+            cachedConfig = dbConfig;
+            db.safeWriteJson(CONFIG_FILE, dbConfig);
+        }
+        const dbUsers = await db.loadUsersFromDb();
+        if (dbUsers && dbUsers.users) {
+            cachedUsers = dbUsers;
+            db.safeWriteJson(USERS_FILE, dbUsers);
+        }
+        const dbOrders = await db.loadOrdersFromDb();
+        if (dbOrders && Array.isArray(dbOrders)) {
+            cachedOrders = dbOrders;
+            db.safeWriteJson(ORDERS_FILE, cachedOrders);
+        }
+        return res.json({
+            success: true,
+            status: db.getStatus(),
+            message: 'Telegram 端与网页端数据全量同步成功！'
+        });
+    } catch (e) {
+        return res.status(500).json({ success: false, error: e.message });
+    }
+});
+
+// ========================================
+// 掷筊验签 API（传统民俗仪轨求圣筊）
+// ========================================
+app.post('/api/bwa-bwei', (req, res) => {
+    const r1 = Math.random() < 0.5 ? 'yang' : 'yin';
+    const r2 = Math.random() < 0.5 ? 'yang' : 'yin';
+    let result = '';
+    let description = '';
+    let isGranted = false;
+
+    if (r1 !== r2) {
+        result = '圣筊';
+        description = '一阴一阳，神灵感应，允纳所求。此签真确！';
+        isGranted = true;
+    } else if (r1 === 'yang' && r2 === 'yang') {
+        result = '笑筊';
+        description = '双阳朝天，神明笑而不答，所求尚在两可之间，或心思未定。';
+        isGranted = false;
+    } else {
+        result = '阴筊';
+        description = '双阴朝地，神明示警不允，当前不可妄动，宜守正修德。';
+        isGranted = false;
+    }
+
+    res.json({
+        success: true,
+        result,
+        description,
+        isGranted,
+        details: [r1, r2]
+    });
+});
+
+// ========================================
+// Admin 管理面板 API
+// ========================================
+function checkAdminAuth(req, res, next) {
+    if (!ADMIN_TOKEN) {
+        return next();
+    }
+    const token = req.headers['authorization'] || req.query.token;
+    if (token === ADMIN_TOKEN || token === `Bearer ${ADMIN_TOKEN}`) {
+        return next();
+    }
+    return res.status(401).json({ success: false, error: '未授权：请提供有效的管理令牌' });
+}
+
+app.get('/api/admin/users', checkAdminAuth, (req, res) => {
+    const data = getUsersData();
+    const usersList = Object.entries(data.users).map(([id, info]) => ({
+        userId: id,
+        times: info.times,
+        createdAt: info.createdAt,
+        lastDrawAt: info.lastDrawAt
+    }));
+
+    res.json({
+        success: true,
+        users: usersList,
+        total: usersList.length,
+        defaultTimes: data.defaultTimes
+    });
+});
+
+app.post('/api/admin/user/:userId/times', checkAdminAuth, (req, res) => {
+    const userId = req.params.userId;
+    const { times } = req.body;
+
+    if (typeof times !== 'number' || times < 0) {
+        return res.status(400).json({
+            success: false,
+            error: '次数必须是大于等于0的数字'
+        });
+    }
+
+    const data = getUsersData();
+    if (!data.users[userId]) {
+        data.users[userId] = {
+            times,
+            createdAt: new Date().toISOString(),
+            lastDrawAt: null
+        };
+    } else {
+        data.users[userId].times = times;
+    }
+
+    saveUsersData(data);
+    res.json({
+        success: true,
+        userId,
+        times: data.users[userId].times
+    });
+});
+
+app.post('/api/admin/default-times', checkAdminAuth, (req, res) => {
+    const { times } = req.body;
+    if (typeof times !== 'number' || times < 0) {
+        return res.status(400).json({
+            success: false,
+            error: '次数必须是大于等于0的数字'
+        });
+    }
+
+    const data = getUsersData();
+    data.defaultTimes = times;
+    saveUsersData(data);
+    res.json({
+        success: true,
+        defaultTimes: times
+    });
+});
+
+// ========================================
+// MiniMax AI 专业易学解签系统
+// ========================================
+
+async function generateInterpretation(fortune, userQuestion = '') {
+    if (!MINIMAX_API_KEY) {
+        return null;
+    }
+
+    const typeName = FORTUNE_NAME_MAP[fortune.type] || fortune.type;
+
+    const systemPrompt = `你是一位精通易经象数、周易六十四卦、传统道佛灵签规制的国学宗师与资深解签大师。
+解签风格要求：
+1. 语言典雅庄重、蕴含传统智慧与禅机哲理，既符合古法灵签断案规范，又能结合现代人生处境给出中肯、积极、温和的化解指引。
+2. 严禁敷衍和生硬占位词，对所问事项进行深入的易理推演（顺应天时、地理、人和）。
+3. 严格按照指定的 JSON 结构输出，不可包含任何外部多余说明或 markdown 代码块标签。`;
+
+    const userPrompt = `请为求签缘主解签：
+【签种】：${typeName}
+【签位】：${fortune.title || `第${fortune.index}签`}
+【吉凶】：${fortune.level || '中吉'}
+【签诗原文】：${fortune.poem || '签诗流转，天机自现'}
+${fortune.shiYue && fortune.shiYue !== '（无）' ? `【原诗曰】：${fortune.shiYue}` : ''}
+${fortune.xianJi && fortune.xianJi !== '（无）' ? `【原仙机】：${fortune.xianJi}` : ''}
+${fortune.dianGu && fortune.dianGu !== '（无）' ? `【原典故】：${fortune.dianGu}` : ''}
+${userQuestion ? `【缘主心诚所求】：${userQuestion}` : '【缘主心诚所求】：未指定具体事项，求问整体近况运势与吉凶福祸'}
+
+请严格输出以下 JSON 格式：
+{
+  "shiYue": "诗意总评（概括签意所含天机与吉凶走势，50-80字）",
+  "xianJi": "仙机总断（行动进退指引，如：求财利市、姻缘审慎、谋事待时等，80-120字）",
+  "dianGu": "历史典故与喻意（讲述本签蕴含的古贤历史故事及启示，80-120字）",
+  "interpretation": "玄机详断（300-500字，针对事业升迁、财运商机、姻缘情感、健康平安等关键维度进行剖析，并提供修德改运与行动建议）"
+}`;
+
+    try {
+        const response = await fetch(MINIMAX_API_URL, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${MINIMAX_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: MINIMAX_MODEL,
+                tokens_to_generate: 1500,
+                temperature: 0.65,
+                messages: [
+                    {
+                        role: 'system',
+                        content: systemPrompt
+                    },
+                    {
+                        role: 'user',
+                        content: userPrompt
+                    }
+                ]
+            })
+        });
+
+        if (!response.ok) {
+            console.error('MiniMax API response not ok:', response.status, response.statusText);
+            return null;
+        }
+
+        const responseData = await response.json();
+        const content = responseData.choices?.[0]?.message?.content || 
+                        responseData.choices?.[0]?.messages?.[0]?.text || 
+                        responseData.choices?.[0]?.messages?.[0]?.content;
+
+        if (content) {
+            const cleanContent = content.replace(/```json/gi, '').replace(/```/g, '').trim();
+            const jsonMatch = cleanContent.match(/\{[\s\S]*\}/);
+            if (jsonMatch) {
+                const parsed = JSON.parse(jsonMatch[0]);
+                if (parsed.interpretation || parsed.shiYue) {
+                    return parsed;
+                }
+            }
+        }
+
+        return null;
+    } catch (error) {
+        console.error('MiniMax API 请求异常:', error.message);
+        return null;
+    }
+}
+
+// API: AI 解签
+app.post('/api/interpret', async (req, res) => {
+    const { fortune, userQuestion } = req.body;
+
+    if (!fortune) {
+        return res.status(400).json({ error: '缺少签文信息' });
+    }
+
+    if (!MINIMAX_API_KEY) {
+        return res.json({
+            success: true,
+            useAI: false,
+            interpretation: {
+                shiYue: fortune.shiYue || '签诗蕴含吉凶玄机，行善积德天必佑之。',
+                xianJi: fortune.xianJi || '谋事顺天应时，待人宽厚自得安康。',
+                dianGu: fortune.dianGu || '自古诚意通神明，心正何愁运不通。',
+                interpretation: fortune.interpretation || '此签示人修身养性，持重待机。若遇困惑，宜沉着应对，莫争一时之长短，福慧自增。'
+            }
+        });
+    }
+
+    const aiResult = await generateInterpretation(fortune, userQuestion);
+
+    if (aiResult) {
+        res.json({
+            success: true,
+            useAI: true,
+            interpretation: {
+                shiYue: aiResult.shiYue || fortune.shiYue,
+                xianJi: aiResult.xianJi || fortune.xianJi,
+                dianGu: aiResult.dianGu || fortune.dianGu,
+                interpretation: aiResult.interpretation || fortune.interpretation
+            }
+        });
+    } else {
+        res.json({
+            success: true,
+            useAI: false,
+            fallbackNotice: 'AI大师正在闭关神会，已为您展现传统古传秘典解签：',
+            interpretation: {
+                shiYue: fortune.shiYue || '签诗蕴含吉凶玄机，行善积德天必佑之。',
+                xianJi: fortune.xianJi || '谋事顺天应时，待人宽厚自得安康。',
+                dianGu: fortune.dianGu || '自古诚意通神明，心正何愁运不通。',
+                interpretation: fortune.interpretation || '此签示人修身养性，持重待机。若遇困惑，宜沉着应对，莫争一时之长短，福慧自增。'
+            }
+        });
+    }
+});
+
+// API: 八大签种矩阵 (动态融合管理员后台配置)
+app.get('/api/fortune-types', (req, res) => {
+    const config = getConfig();
+    const fortuneSettings = config.fortuneTypeSettings || {};
+
+    const baseFortuneTypes = [
+        {
+            id: 'guanyin',
+            name: '观音灵签',
+            description: '祈求观世音菩萨指点迷津',
+            icon: '🙏',
+            totalCount: 100,
+            themeColor: '#F59E0B'
+        },
+        {
+            id: 'guandi',
+            name: '关帝灵签',
+            description: '关圣帝君灵签，百求百应',
+            icon: '⚔️',
+            totalCount: 100,
+            themeColor: '#EF4444'
+        },
+        {
+            id: '月老',
+            name: '月老灵签',
+            description: '求姻缘红线，觅得良缘',
+            icon: '💕',
+            totalCount: 60,
+            themeColor: '#EC4899'
+        },
+        {
+            id: '土地公',
+            name: '土地公灵签',
+            description: '祈求五谷丰登，平安吉祥',
+            icon: '🏠',
+            totalCount: 32,
+            themeColor: '#10B981'
+        },
+        {
+            id: '黄大仙',
+            name: '黄大仙灵签',
+            description: '趋吉避凶，指点迷津',
+            icon: '✨',
+            totalCount: 61,
+            themeColor: '#FBBF24'
+        },
+        {
+            id: 'wenchang',
+            name: '文昌签',
+            description: '学业进步，金榜题名',
+            icon: '📚',
+            totalCount: 36,
+            isPro: true,
+            themeColor: '#6366F1'
+        },
+        {
+            id: 'caishen',
+            name: '财神签',
+            description: '招财进宝，财运亨通',
+            icon: '💰',
+            totalCount: 36,
+            isPro: true,
+            themeColor: '#EAB308'
+        },
+        {
+            id: 'taisui',
+            name: '太岁签',
+            description: '化解流年冲煞，趋吉避凶',
+            icon: '🐰',
+            totalCount: 36,
+            isPro: true,
+            themeColor: '#8B5CF6'
+        }
+    ];
+
+    const result = baseFortuneTypes
+        .filter(t => {
+            const setting = fortuneSettings[t.id];
+            return setting ? setting.enabled !== false : true;
+        })
+        .map(t => {
+            const setting = fortuneSettings[t.id];
+            if (setting) {
+                const isPro = typeof setting.isPro === 'boolean' ? setting.isPro : (typeof setting.proOnly === 'boolean' ? setting.proOnly : t.isPro);
+                return {
+                    ...t,
+                    name: setting.name || t.name,
+                    isPro: isPro
+                };
+            }
+            return t;
+        });
+
+    res.json(result);
+});
+
+// API: 随机抽签
+app.get('/api/draw/:type', (req, res) => {
+    const rawType = req.params.type;
+    const fortunes = require('./data/fortunes.json');
+    const matchedKey = resolveFortuneKey(fortunes, rawType);
+
+    if (!matchedKey || !fortunes[matchedKey] || fortunes[matchedKey].length === 0) {
+        return res.status(404).json({ error: '签种不存在或暂无签文' });
+    }
+
+    const typeFortunes = fortunes[matchedKey];
+    const randomIndex = Math.floor(Math.random() * typeFortunes.length);
+    const fortune = typeFortunes[randomIndex];
+
+    res.json({
+        success: true,
+        fortune: {
+            ...fortune,
+            type: matchedKey
+        }
+    });
+});
+
+// API: 获取指定签号
+app.get('/api/fortune/:type/:index', (req, res) => {
+    const rawType = req.params.type;
+    const index = parseInt(req.params.index, 10);
+    const fortunes = require('./data/fortunes.json');
+    const matchedKey = resolveFortuneKey(fortunes, rawType);
+
+    if (!matchedKey || !fortunes[matchedKey]) {
+        return res.status(404).json({ error: '签种不存在' });
+    }
+
+    const typeFortunes = fortunes[matchedKey];
+    if (isNaN(index) || index < 1 || index > typeFortunes.length) {
+        return res.status(404).json({ error: `签号不存在，该签种范围为第1签至第${typeFortunes.length}签` });
+    }
+
+    res.json({
+        success: true,
+        fortune: {
+            ...typeFortunes[index - 1],
+            type: matchedKey
+        }
+    });
+});
+
+
+// ==========================================
+// 🧬 SBTI 2026 疯狂指数人格测试 API
+// ==========================================
+let sbtiModule = null;
+try {
+    sbtiModule = require('./public/sbti_questions.js');
+} catch (e) {
+    console.warn('⚠️ 未能加载 sbti_questions.js:', e.message);
+}
+
+app.get('/api/sbti/questions', (req, res) => {
+    if (!sbtiModule) {
+        return res.status(500).json({ success: false, error: 'SBTI 模块未初始化' });
+    }
+    const count = parseInt(req.query.count, 10) || 6;
+    const questions = sbtiModule.getRandomQuestions ? sbtiModule.getRandomQuestions(count) : sbtiModule.ALL_QUESTIONS.slice(0, count);
+    res.json({
+        success: true,
+        dimensions: sbtiModule.SBTI_DIMS,
+        questions: questions
+    });
+});
+
+app.post('/api/sbti/analyze', (req, res) => {
+    if (!sbtiModule) {
+        return res.status(500).json({ success: false, error: 'SBTI 模块未初始化' });
+    }
+    const { scores, name, userId } = req.body || {};
+    if (!scores) {
+        return res.status(400).json({ success: false, error: '缺少测评得分数据' });
+    }
+    const result = sbtiModule.buildResult(scores, name || '测试者');
+    
+    if (userId) {
+        const user = getOrCreateUser(String(userId));
+        if (user) {
+            if (!user.sbtiHistory) user.sbtiHistory = [];
+            user.sbtiHistory.unshift({
+                date: new Date().toISOString(),
+                labelCn: result.labelCn,
+                labelEn: result.labelEn,
+                madnessLevel: result.madnessLevel,
+                percentScore: result.percentScore
+            });
+            if (user.sbtiHistory.length > 20) user.sbtiHistory = user.sbtiHistory.slice(0, 20);
+            saveUsersData();
+        }
+    }
+
+    res.json({
+        success: true,
+        result
+    });
+});
+
+// 接收画卷截图上传并生成公开可访问的图片URL
+const SCROLLS_DIR = path.join(__dirname, "public", "scrolls");
+if (!fs.existsSync(SCROLLS_DIR)) {
+    fs.mkdirSync(SCROLLS_DIR, { recursive: true });
+}
+
+app.post("/api/share/upload-scroll", express.json({ limit: "15mb" }), (req, res) => {
+    try {
+        const { image, title } = req.body || {};
+        if (!image || !image.startsWith("data:image/")) {
+            return res.status(400).json({ success: false, error: "缺少图片数据" });
+        }
+        const matches = image.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
+        if (!matches) {
+            return res.status(400).json({ success: false, error: "图片格式解析失败" });
+        }
+        const ext = matches[1] === "jpeg" ? "jpg" : "png";
+        const buffer = Buffer.from(matches[2], "base64");
+        const filename = `scroll_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${ext}`;
+        const filepath = path.join(SCROLLS_DIR, filename);
+        fs.writeFileSync(filepath, buffer);
+
+        const protocol = req.headers["x-forwarded-proto"] || req.protocol || "http";
+        const host = req.headers["x-forwarded-host"] || req.get("host");
+        const imageUrl = `${protocol}://${host}/scrolls/${filename}`;
+
+        res.json({ success: true, imageUrl, filename });
+    } catch (err) {
+        console.error("保存画卷图片异常:", err);
+        res.status(500).json({ success: false, error: "保存画卷失败" });
+    }
+});
+
+// Health check endpoint for Render
+app.get('/health', (req, res) => {
+    res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+let TelegramBotManager = null;
+try {
+    TelegramBotManager = require('./bot');
+} catch (botLoadErr) {
+    console.warn('ℹ️ TelegramBotManager 加载提示:', botLoadErr.message);
+}
+
+app.listen(PORT, '0.0.0.0', async () => {
+    console.log(`🔮 AI灵签 Mini App 运行中: http://localhost:${PORT}`);
+    console.log(`👑 管理员主页 (Web Admin Portal): http://localhost:${PORT}/admin`);
+    console.log(`🚀 服务就绪 (端口: ${PORT})`);
+
+    // 初始化外部数据库持久化（Neon / Render PostgreSQL）
+    try {
+        const dbRes = await db.initDatabase();
+        if (dbRes.connected) {
+            const dbCfg = await db.loadConfigFromDb();
+            if (dbCfg) cachedConfig = dbCfg;
+            const dbUsers = await db.loadUsersFromDb();
+            if (dbUsers && dbUsers.users) cachedUsers = dbUsers;
+            const dbOrders = await db.loadOrdersFromDb();
+            if (dbOrders && Array.isArray(dbOrders)) cachedOrders = dbOrders;
+            console.log(`✅ 外部数据库已就绪并载入云端数据 (${dbRes.type})`);
+        } else {
+            console.log('ℹ️ 使用本地持久化 JSON 存储模式 (如需永久云端存储可在 Render 或后台配置 DATABASE_URL)');
+        }
+    } catch (dbErr) {
+        console.warn('⚠️ 数据库初始化异常，自动使用本地文件兜底:', dbErr.message);
+    }
+
+    // 启动 Telegram Bot 守护服务（若配置了 TELEGRAM_BOT_TOKEN）
+    const initialConfig = getConfig();
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || initialConfig.adminConfig?.telegramBotToken || '';
+    if (TelegramBotManager) {
+        const bot = new TelegramBotManager({
+            token: (botToken !== 'your_telegram_bot_token_here') ? botToken : '',
+            webAppUrl: process.env.WEBAPP_URL || initialConfig.siteConfig?.webAppUrl || '',
+            getConfig,
+            saveConfig,
+            getUsersData,
+            saveUsersData,
+            getOrCreateUser,
+            isUserAdmin,
+            generateInterpretation,
+            getStarsOrders,
+            saveStarsOrders,
+            db
+        });
+        global.botInstance = bot;
+        bot.startPolling();
+    }
+});
+
+module.exports = {
+    app,
+    getConfig,
+    saveConfig,
+    getUsersData,
+    saveUsersData,
+    getOrCreateUser,
+    isUserAdmin,
+    generateInterpretation,
+    getStarsOrders,
+    saveStarsOrders
+};

@@ -1,0 +1,20 @@
+{
+  "users": {
+    "user_4araahjw": {
+      "id": "user_4araahjw",
+      "tgId": null,
+      "username": "",
+      "nickname": "",
+      "role": "user",
+      "isPro": false,
+      "proExpireAt": null,
+      "times": 7,
+      "points": 50,
+      "lastResetDate": "2026-12-15",
+      "createdAt": "2026-12-15T13:59:23.132Z",
+      "lastDrawAt": "2026-12-15T13:59:40.110Z",
+      "totalDraws": 1
+    }
+  },
+  "defaultTimes": 3
+}

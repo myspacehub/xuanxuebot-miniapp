@@ -689,21 +689,23 @@ function buildPersonalityLabel(primary, primaryScore, secondary, secondaryScore)
     
     // 低分保护
     let labelCn, labelEn;
+    const secInfo = SBTI_DIMS[secondary] || SBTI_DIMS.apathy;
+    const primInfo = SBTI_DIMS[primary] || SBTI_DIMS.ego;
     if (primaryScore < 2) {
-        labelCn = `${SBTI_DIMS[secondary].emoji} ${SBTI_DIMS[secondary].cn}倾向者`;
-        labelEn = `${SBTI_DIMS[secondary].en} Leaning`;
+        labelCn = `${secInfo.emoji} ${secInfo.cn}倾向者`;
+        labelEn = `${secInfo.en} Leaning`;
     } else {
         const key = `${primary}_${secondary}`;
         const reverseKey = `${secondary}_${primary}`;
         if (COMBO_LABELS[key]) {
-            labelCn = `${SBTI_DIMS[primary].emoji} ${COMBO_LABELS[key][0]}`;
+            labelCn = `${primInfo.emoji} ${COMBO_LABELS[key][0]}`;
             labelEn = COMBO_LABELS[key][1];
         } else if (COMBO_LABELS[reverseKey]) {
-            labelCn = `${SBTI_DIMS[primary].emoji} ${COMBO_LABELS[reverseKey][0]}`;
+            labelCn = `${primInfo.emoji} ${COMBO_LABELS[reverseKey][0]}`;
             labelEn = COMBO_LABELS[reverseKey][1];
         } else {
-            labelCn = `${SBTI_DIMS[primary].emoji} ${SBTI_DIMS[primary].cn}倾向者`;
-            labelEn = `${SBTI_DIMS[primary].en} Leaning`;
+            labelCn = `${primInfo.emoji} ${primInfo.cn}倾向者`;
+            labelEn = `${primInfo.en} Leaning`;
         }
     }
     
@@ -726,8 +728,18 @@ function buildPersonalityLabel(primary, primaryScore, secondary, secondaryScore)
     return { labelCn, labelEn, aiReport };
 }
 
-// 构建结果数据
-function buildResult(name, scores) {
+// 构建结果数据（双向自适应参数顺序）
+function buildResult(param1, param2) {
+    let name = '缘主';
+    let scores = {};
+    if (typeof param1 === 'object' && param1 !== null) {
+        scores = param1;
+        name = typeof param2 === 'string' && param2.trim() ? param2.trim() : '缘主';
+    } else {
+        name = typeof param1 === 'string' && param1.trim() ? param1.trim() : '缘主';
+        scores = typeof param2 === 'object' && param2 !== null ? param2 : {};
+    }
+
     // 获取主维度和第二维度
     const dims = getDimensions(scores);
     const { primary, primaryScore, secondary, secondaryScore } = dims;
@@ -780,4 +792,9 @@ function buildResult(name, scores) {
     };
 }
 
-window.SBTIData = { SBTI_DIMS, ALL_QUESTIONS, getRandomQuestions, buildResult };
+if (typeof window !== 'undefined') {
+    window.SBTIData = { SBTI_DIMS, ALL_QUESTIONS, getRandomQuestions, buildResult };
+}
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { SBTI_DIMS, ALL_QUESTIONS, getRandomQuestions, buildResult };
+}

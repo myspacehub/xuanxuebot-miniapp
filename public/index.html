@@ -3,16 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <title>🧬 SBTI 2026 疯狂指数个性测试</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <title>🔮 AI灵签 2.0 · 八卦星轨圆环</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
-        // 立即隐藏 Telegram 加载界面
         if (window.Telegram?.WebApp) {
             window.Telegram.WebApp.ready();
         }
     </script>
     <style>
-        /* 立即隐藏 Telegram 加载界面 */
         tg-splash-screen, 
         .twa-splash-screen,
         div[class*="splash"] {
@@ -25,124 +26,722 @@
             visibility: visible !important;
         }
     </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=3.3.0">
 </head>
 <body>
-    <!-- 启动闪屏 -->
-    <div id="splash" class="splash">
-        <div class="splash-content">
-            <div class="splash-icon">🧬</div>
-            <div class="splash-title">SBTI 2026</div>
-            <div class="splash-subtitle">疯狂指数个性测试</div>
-            <div class="splash-loader">
-                <div class="loader-dot"></div>
-                <div class="loader-dot"></div>
-                <div class="loader-dot"></div>
+    <!-- 背景流光氛围光球 -->
+    <div class="bg-ambient-lights">
+        <div class="ambient-orb ambient-orb-1"></div>
+        <div class="ambient-orb ambient-orb-2"></div>
+    </div>
+
+    <div class="app-container">
+        <!-- 头部导航与神龛状态 -->
+        <header class="app-header">
+            <div class="header-brand-row">
+                <span class="brand-crystal">🔮</span>
+                <span class="brand-title">AI灵签</span>
+                <span class="brand-badge">2.0</span>
+            </div>
+            <p class="subtitle">AI 智能解签 · 乾坤运转 · 诚心感应</p>
+            <div class="user-quota-bar">
+                <span id="user-quota-info">⚡ 今日求签：<strong id="user-remaining-times">3</strong> 次</span>
+                <span id="user-points-info" class="points-pill">🪙 <strong id="user-points">50</strong> 积分</span>
+                <span id="user-pro-badge" class="user-pro-pill">免费缘主</span>
+                <button id="recharge-stars-btn" class="stars-recharge-btn" title="Telegram Stars 充值与升级">⭐ 充值/升级</button>
+                <button id="sound-toggle-btn" class="sound-toggle-btn" title="开关法器灵音">🔊 灵音</button>
+            </div>
+
+            <!-- 顶部核心功能双核切换导航 -->
+            <nav class="app-nav-tabs">
+                <button class="nav-tab-btn active" id="tab-btn-fortune">
+                    <span class="tab-icon">🙏</span>
+                    <span class="tab-label">东方灵签</span>
+                </button>
+                <button class="nav-tab-btn" id="tab-btn-sbti">
+                    <span class="tab-icon">🧬</span>
+                    <span class="tab-label">SBTI六维测试</span>
+                </button>
+            </nav>
+        </header>
+
+        <!-- 主内容容器 -->
+        <main id="app-main">
+            <!-- 1. 签种选择界面（环形八卦圆圈与卡片切换） -->
+            <section id="selection-screen" class="screen active">
+                <div class="selection-control-bar">
+                    <div class="section-heading-inline">
+                        <h2>选择签种</h2>
+                    </div>
+                    <div class="view-toggle-group">
+                        <button id="view-ring-btn" class="toggle-pill active" title="八卦星盘圆环视图">⭕ 乾坤星环</button>
+                        <button id="view-grid-btn" class="toggle-pill" title="经典网格视图">☵ 九宫方阵</button>
+                    </div>
+                </div>
+
+                <!-- 酷炫围绕成圆圈的圆环交互区 -->
+                <div id="circle-orbit-stage" class="circle-orbit-stage">
+                    <!-- 背景八卦星轨光盘与罗盘刻度 -->
+                    <div class="compass-rings">
+                        <div class="compass-ring ring-outer"></div>
+                        <div class="compass-ring ring-middle"></div>
+                        <div class="compass-ring ring-inner"></div>
+                        <div class="compass-laser-sweep"></div>
+                    </div>
+
+                    <!-- 环形圆圈项目容器（围绕成一个圆） -->
+                    <div id="orbit-ring" class="orbit-ring">
+                        <!-- 动态通过 JS 计算角度放置在圆周上 -->
+                    </div>
+
+                    <!-- 中心太极互动核心天眼 -->
+                    <div class="orbit-center" id="orbit-center">
+                        <div class="taiji-core">
+                            <div class="taiji-symbol">☯️</div>
+                        </div>
+                        <div class="center-meta">
+                            <span class="center-tip-title" id="center-hover-name">旋转罗盘</span>
+                            <span class="center-tip-sub" id="center-hover-desc">悬停或点击八方灵签</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 备用经典网格视图 -->
+                <div id="fortune-grid" class="fortune-grid hidden">
+                    <!-- 动态渲染 -->
+                </div>
+            </section>
+
+            <!-- 2. 摇签界面（诚心默祷与摇签） -->
+            <section id="drawing-screen" class="screen">
+                <div class="drawing-container">
+                    <div class="altar-badge" id="current-deity-badge">🙏 观音灵签</div>
+                    <!-- 🎋 拟真3D紫檀黑漆铜箍签筒与多支竹签 -->
+                    <div class="sacred-cylinder-wrapper" id="sacred-cylinder-wrapper">
+                        <!-- 祥瑞八卦光晕 -->
+                        <div class="cylinder-halo"></div>
+                        
+                        <!-- 跃升出筒的神签（摇出后悬浮金光展示：通用神圣道家灵符法签，绝不剧透具体签文） -->
+                        <div class="destiny-stick hidden" id="destiny-stick">
+                            <div class="destiny-stick-body">
+                                <div class="destiny-stick-head">天賜靈籤</div>
+                                <div class="destiny-stick-seal-top">☯</div>
+                                <div class="destiny-stick-title" id="destiny-stick-title">
+                                    <span>感</span>
+                                    <span>應</span>
+                                    <span>天</span>
+                                    <span>地</span>
+                                </div>
+                                <div class="destiny-stick-pattern">✦ 誠求必應 ✦</div>
+                                <div class="destiny-stick-footer" id="destiny-stick-num">
+                                    <div class="destiny-stick-mantra">道法自然</div>
+                                    <div class="destiny-stick-hint">待擲筊印證</div>
+                                </div>
+                            </div>
+                            <div class="destiny-stick-glow"></div>
+                        </div>
+
+                        <!-- 实体 3D 签筒 -->
+                        <div class="real-fortune-cylinder" id="fortune-tube">
+                            <!-- 筒口椭圆透视与内膛深度 -->
+                            <div class="cylinder-rim">
+                                <!-- 筒内成簇交错的13支竹木灵签 -->
+                                <div class="bamboo-sticks-bundle" id="bamboo-sticks-bundle">
+                                    <div class="stick-item s1"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s2"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s3"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s4"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s5"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s6"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s7"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s8"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s9"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s10"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s11"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s12"><span class="stick-tip"></span></div>
+                                    <div class="stick-item s13"><span class="stick-tip"></span></div>
+                                </div>
+                            </div>
+
+                            <!-- 签筒樽身：紫檀纹理、流金光泽、黄铜双箍、乾坤太极铭印 -->
+                            <div class="cylinder-barrel">
+                                <div class="barrel-copper-ring ring-top"></div>
+                                <div class="barrel-totem">
+                                    <div class="totem-icon">☯</div>
+                                    <div class="totem-title" id="tube-deity-title">祈福灵筒</div>
+                                    <div class="totem-sub">至诚感通 · 叩问玄机</div>
+                                </div>
+                                <div class="barrel-copper-ring ring-bottom"></div>
+                                <div class="barrel-base"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 出签展示引导与倒计时（独立排列，杜绝遮挡签筒与输入框） -->
+                    <div class="stick-countdown-banner hidden" id="stick-countdown-banner">
+                        <div class="countdown-text">✨ 靈籤已感應降臨，即將請示聖筊（<span id="countdown-sec">5</span>s）</div>
+                        <button class="btn-skip-countdown" id="btn-skip-countdown">立即擲筊求印證 ➔</button>
+                    </div>
+
+                    <!-- 求问事项输入框 -->
+                    <div class="question-input-wrapper">
+                        <label for="user-question">✍️ 请输入心中所惑之事（专属AI因事推演）：</label>
+                        <input type="text" id="user-question" maxlength="50" placeholder="例如：近期的事业晋升 / 情感姻缘 / 投资考研..." autocomplete="off" />
+                    </div>
+
+                    <p class="prayer-text">凝神聚气，摇动灵签，感召神机降临</p>
+                    <div class="draw-actions">
+                        <button id="draw-btn" class="draw-btn">🙏 诚心摇签</button>
+                        <button id="back-types-btn" class="text-btn">◀ 返回重选签种</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 3. 掷筊验证界面（古法圣筊仪轨） -->
+            <section id="bwei-screen" class="screen">
+                <div class="bwei-container">
+                    <div class="bwei-header">
+                        <h3>☯️ 古法掷筊请示</h3>
+                        <p class="bwei-tip">周易民俗：得签后掷筊，一阴一阳获「圣筊」，方印证此签确为神意指引。</p>
+                    </div>
+
+                    <div class="bwei-display">
+                        <div class="bwei-blocks" id="bwei-blocks">
+                            <div class="bwei-item" id="bwei-item-1">
+                                <div class="bwei-block bwei-left" id="bwei-1">
+                                    <div class="bwei-face bwei-face-yang">
+                                        <svg viewBox="0 0 100 120" class="bwei-svg">
+                                            <defs>
+                                                <!-- 凸面红木立品质感渐变 -->
+                                                <linearGradient id="woodYangLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                    <stop offset="0%" stop-color="#E25822" />
+                                                    <stop offset="25%" stop-color="#C0392B" />
+                                                    <stop offset="60%" stop-color="#801818" />
+                                                    <stop offset="100%" stop-color="#4A0E0E" />
+                                                </linearGradient>
+                                                <radialGradient id="highlightYang" cx="40%" cy="30%" r="50%">
+                                                    <stop offset="0%" stop-color="#FFBE76" stop-opacity="0.8" />
+                                                    <stop offset="45%" stop-color="#E25822" stop-opacity="0.2" />
+                                                    <stop offset="100%" stop-color="#801818" stop-opacity="0" />
+                                                </radialGradient>
+                                                <filter id="bweiShadow" x="-20%" y="-20%" width="140%" height="140%">
+                                                    <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#000000" flood-opacity="0.6" />
+                                                </filter>
+                                            </defs>
+                                            <!-- 半月肾形凸面筊杯轮廓 -->
+                                            <path d="M 18,15 C 38,5 72,12 86,40 C 96,62 88,95 72,108 C 65,114 55,108 52,98 C 45,75 35,50 14,30 C 8,24 10,18 18,15 Z" 
+                                                  fill="url(#woodYangLeft)" filter="url(#bweiShadow)" stroke="#FFD700" stroke-width="1.2" />
+                                            <!-- 脊骨高光脊线 -->
+                                            <path d="M 22,20 C 42,16 68,26 78,48 C 84,62 80,88 68,98" 
+                                                  fill="none" stroke="url(#highlightYang)" stroke-width="7" stroke-linecap="round" opacity="0.85" />
+                                            <!-- 天然年轮木纹微雕 -->
+                                            <path d="M 30,28 C 45,26 62,35 68,52 C 72,62 70,80 60,88" 
+                                                  fill="none" stroke="#FFEAA7" stroke-width="0.8" stroke-dasharray="2,3" opacity="0.4" />
+                                            <path d="M 38,38 C 48,36 58,44 62,56 C 65,64 62,75 55,80" 
+                                                  fill="none" stroke="#4A0E0E" stroke-width="1" opacity="0.6" />
+                                            <!-- 阳面吉祥印章点缀 -->
+                                            <circle cx="58" cy="55" r="4.5" fill="#FFEAA7" opacity="0.75" />
+                                            <text x="58" y="58" font-size="5" text-anchor="middle" fill="#781818" font-weight="900" font-family="serif">阳</text>
+                                        </svg>
+                                    </div>
+                                    <div class="bwei-face bwei-face-yin">
+                                        <svg viewBox="0 0 100 120" class="bwei-svg">
+                                            <defs>
+                                                <!-- 平面切削木心质感渐变 -->
+                                                <linearGradient id="woodYinLeft" x1="0%" y1="0%" x2="100%" y2="100%">
+                                                    <stop offset="0%" stop-color="#D35400" />
+                                                    <stop offset="40%" stop-color="#A04000" />
+                                                    <stop offset="80%" stop-color="#6E2C00" />
+                                                    <stop offset="100%" stop-color="#4E2000" />
+                                                </linearGradient>
+                                            </defs>
+                                            <!-- 平整切面轮廓 -->
+                                            <path d="M 18,15 C 38,5 72,12 86,40 C 96,62 88,95 72,108 C 65,114 55,108 52,98 C 45,75 35,50 14,30 C 8,24 10,18 18,15 Z" 
+                                                  fill="url(#woodYinLeft)" filter="url(#bweiShadow)" stroke="#F39C12" stroke-width="1.2" />
+                                            <!-- 木心剖切平整纹路 -->
+                                            <path d="M 28,25 C 46,20 68,28 76,48 C 82,64 76,86 64,96" 
+                                                  fill="none" stroke="#F8C471" stroke-width="1.2" opacity="0.5" />
+                                            <!-- 阴面木心道家阴阳印纹 -->
+                                            <circle cx="56" cy="56" r="10" fill="#3E1800" stroke="#F39C12" stroke-width="1" opacity="0.85" />
+                                            <text x="56" y="60" font-size="10" text-anchor="middle" fill="#F8C471" font-weight="900" font-family="serif">阴</text>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <span class="bwei-label" id="bwei-label-1">左筊（未定）</span>
+                            </div>
+
+                            <div class="bwei-item" id="bwei-item-2">
+                                <div class="bwei-block bwei-right" id="bwei-2">
+                                    <div class="bwei-face bwei-face-yang">
+                                        <svg viewBox="0 0 100 120" class="bwei-svg bwei-flip-h">
+                                            <defs>
+                                                <!-- 凸面红木右筊杯质感 -->
+                                                <linearGradient id="woodYangRight" x1="100%" y1="0%" x2="0%" y2="100%">
+                                                    <stop offset="0%" stop-color="#E25822" />
+                                                    <stop offset="25%" stop-color="#C0392B" />
+                                                    <stop offset="60%" stop-color="#801818" />
+                                                    <stop offset="100%" stop-color="#4A0E0E" />
+                                                </linearGradient>
+                                            </defs>
+                                            <path d="M 18,15 C 38,5 72,12 86,40 C 96,62 88,95 72,108 C 65,114 55,108 52,98 C 45,75 35,50 14,30 C 8,24 10,18 18,15 Z" 
+                                                  fill="url(#woodYangRight)" filter="url(#bweiShadow)" stroke="#FFD700" stroke-width="1.2" />
+                                            <path d="M 22,20 C 42,16 68,26 78,48 C 84,62 80,88 68,98" 
+                                                  fill="none" stroke="url(#highlightYang)" stroke-width="7" stroke-linecap="round" opacity="0.85" />
+                                            <path d="M 30,28 C 45,26 62,35 68,52 C 72,62 70,80 60,88" 
+                                                  fill="none" stroke="#FFEAA7" stroke-width="0.8" stroke-dasharray="2,3" opacity="0.4" />
+                                            <circle cx="58" cy="55" r="4.5" fill="#FFEAA7" opacity="0.75" />
+                                            <text x="58" y="58" font-size="5" text-anchor="middle" fill="#781818" font-weight="900" font-family="serif">阳</text>
+                                        </svg>
+                                    </div>
+                                    <div class="bwei-face bwei-face-yin">
+                                        <svg viewBox="0 0 100 120" class="bwei-svg bwei-flip-h">
+                                            <path d="M 18,15 C 38,5 72,12 86,40 C 96,62 88,95 72,108 C 65,114 55,108 52,98 C 45,75 35,50 14,30 C 8,24 10,18 18,15 Z" 
+                                                  fill="url(#woodYinLeft)" filter="url(#bweiShadow)" stroke="#F39C12" stroke-width="1.2" />
+                                            <path d="M 28,25 C 46,20 68,28 76,48 C 82,64 76,86 64,96" 
+                                                  fill="none" stroke="#F8C471" stroke-width="1.2" opacity="0.5" />
+                                            <circle cx="56" cy="56" r="10" fill="#3E1800" stroke="#F39C12" stroke-width="1" opacity="0.85" />
+                                            <text x="56" y="60" font-size="10" text-anchor="middle" fill="#F8C471" font-weight="900" font-family="serif">阴</text>
+                                        </svg>
+                                    </div>
+                                </div>
+                                <span class="bwei-label" id="bwei-label-2">右筊（未定）</span>
+                            </div>
+                        </div>
+                        <div class="bwei-verdict" id="bwei-verdict">请诚心掷筊以定灵验</div>
+                        <p class="bwei-desc" id="bwei-desc">圣筊：一平一凸（神允）；笑筊：双凸（神笑未定）；阴筊：双平（未允静守）。</p>
+                    </div>
+
+                    <div class="bwei-actions">
+                        <button id="throw-bwei-btn" class="action-btn bwei-btn">🎲 诚心掷筊求印证</button>
+                        </div>
+                </div>
+            </section>
+
+            <!-- 4. 抽签结果展示界面 -->
+            <section id="result-screen" class="screen">
+                <div class="result-container">
+                    <div class="fortune-badge" id="fortune-level">中吉</div>
+                    <h3 class="fortune-title" id="fortune-title">观音灵签 第1签</h3>
+                    <div class="fortune-poem" id="fortune-poem"></div>
+                    <div class="bwei-status-tag" id="bwei-status-tag">✨ 神灵感应 · 圣筊印证</div>
+                    
+                    <div class="fortune-actions">
+                        <button id="interpret-btn" class="action-btn interpret-btn">🔮 AI国学宗师深度解签</button>
+                        <button id="reshuffle-btn" class="action-btn reshuffle-btn">🔄 重新摇签</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 5. 深度解签界面 -->
+            <section id="interpretation-screen" class="screen">
+                <div class="interpretation-container">
+                    <div class="inter-header">
+                        <div class="badge-row">
+                            <span class="fortune-badge" id="inter-level">上上签</span>
+                            <span class="fortune-title-inline" id="inter-title">观音灵签 第1签</span>
+                        </div>
+                    </div>
+
+                    <div class="inter-card">
+                        <h3 class="section-title">📜 签诗本真</h3>
+                        <div class="poem-box" id="inter-poem"></div>
+                    </div>
+
+                    <div class="inter-card">
+                        <h3 class="section-title">🏷️ 诗意总评</h3>
+                        <div class="shi-yue-box" id="inter-shi-yue"></div>
+                    </div>
+
+                    <div class="inter-card">
+                        <h3 class="section-title">⚙️ 仙机明断</h3>
+                        <div class="xian-ji-box" id="inter-xian-ji"></div>
+                    </div>
+
+                    <div class="inter-card">
+                        <h3 class="section-title">📖 古贤典故</h3>
+                        <div class="dian-gu-box" id="inter-dian-gu"></div>
+                    </div>
+
+                    <div class="inter-card highlight">
+                        <h3 class="section-title">💡 赛博玄机 · AI大师详推</h3>
+                        <div class="interpretation-box" id="inter-interpretation"></div>
+                    </div>
+
+                    <div class="action-buttons">
+                        <button id="share-btn" class="action-btn share-btn">📤 分享福缘</button>
+                        <button id="back-home-btn" class="action-btn home-btn">🏠 再请一签</button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 🧬 6. SBTI 2026 疯狂指数人格测试模块 -->
+            <section id="sbti-screen" class="screen sbti-module-screen">
+                <!-- SBTI 首页视图 -->
+                <div id="sbti-view-home" class="sbti-view">
+                    <div class="sbti-hero-card">
+                        <div class="sbti-hero-icon">🧬</div>
+                        <h2 class="sbti-hero-title">SBTI 2026<br><span class="sbti-gradient-text">疯狂指数个性测试</span></h2>
+                        <p class="sbti-hero-desc">6道精选题 · 随机抽取防背答案 · 深度探测你的六维精神浓度</p>
+
+                        <div class="sbti-features-grid">
+                            <div class="sbti-feature-item">
+                                <span class="sbti-f-icon">📝</span>
+                                <span class="sbti-f-text">随机6题防背题</span>
+                            </div>
+                            <div class="sbti-feature-item">
+                                <span class="sbti-f-icon">🤖</span>
+                                <span class="sbti-f-text">AI 精神特质分析</span>
+                            </div>
+                            <div class="sbti-feature-item">
+                                <span class="sbti-f-icon">📊</span>
+                                <span class="sbti-f-text">六维精神雷达指标</span>
+                            </div>
+                        </div>
+
+                        <div class="sbti-input-box">
+                            <label for="sbti-user-name">🏷️ 你的昵称 / 专属代号：</label>
+                            <input type="text" id="sbti-user-name" maxlength="16" placeholder="输入代号或留空使用默认昵称..." autocomplete="off" />
+                        </div>
+
+                        <button class="sbti-btn-primary" id="sbti-start-btn">⚡ 开启疯狂指数测试</button>
+                    </div>
+                </div>
+
+                <!-- SBTI 答题视图 -->
+                <div id="sbti-view-quiz" class="sbti-view hidden">
+                    <div class="sbti-quiz-header">
+                        <div class="sbti-progress-bar">
+                            <div class="sbti-progress-fill" id="sbti-progress-fill"></div>
+                        </div>
+                        <div class="sbti-quiz-meta">
+                            <span id="sbti-step-label">第 1/6 题</span>
+                            <span class="sbti-tag">🧬 疯狂维度探测</span>
+                        </div>
+                    </div>
+
+                    <div class="sbti-question-card">
+                        <p class="sbti-question-text" id="sbti-question-text">题目加载中...</p>
+                    </div>
+
+                    <div class="sbti-options-list" id="sbti-options-list"></div>
+                </div>
+
+                <!-- SBTI 结果视图 -->
+                <div id="sbti-view-result" class="sbti-view hidden">
+                    <div class="sbti-result-card" id="sbti-result-card">
+                        <div class="sbti-result-header">
+                            <div class="sbti-result-icon" id="sbti-result-icon">🧬</div>
+                            <div class="sbti-result-badge-cn" id="sbti-result-badge-cn">加载中...</div>
+                            <div class="sbti-result-badge-en" id="sbti-result-badge-en">Loading...</div>
+                        </div>
+
+                        <div class="sbti-result-user" id="sbti-result-user">你的专属测试档案</div>
+
+                        <div class="sbti-radar-section">
+                            <div class="sbti-section-title">📊 六维精神雷达指标</div>
+                            <div id="sbti-score-bars" class="sbti-score-bars"></div>
+                            <div id="sbti-total-score" class="sbti-total-score"></div>
+                        </div>
+
+                        <div class="sbti-diagnosis-section">
+                            <div class="sbti-section-title">🧠 AI 精神特质综合报告</div>
+                            <p class="sbti-diagnosis-text" id="sbti-diagnosis-text"></p>
+                        </div>
+
+                        <div class="sbti-actions-row">
+                            <button class="sbti-btn-primary" id="sbti-share-btn">📤 生成海报并分享</button>
+                            <button class="sbti-btn-secondary" id="sbti-retest-btn">🔄 重新测试</button>
+                            <button class="sbti-btn-text" id="sbti-to-fortune-btn">🙏 测完求个签 · 趋吉避凶</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <footer class="app-footer">
+            <p id="app-footer-text">☯️ 易道在心，福自我求 · 签诗旨在启迪慧思，顺应天时，行善必有余庆</p>
+            <div style="text-align: center; margin-top: 6px;">
+                <button id="admin-login-trigger" class="admin-footer-trigger" style="display: none !important;" title="管理员通道">🔒 管理通道</button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- 全局加载遮罩（宇宙银河仙境解签，直接挂载于 body 下摆脱局部层叠上下文） -->
+    <div id="loading-overlay" class="loading-overlay">
+        <div class="spinner cosmic-taiji-spinner">
+            <svg viewBox="0 0 100 100" class="taiji-svg" width="80" height="80">
+                <defs>
+                    <radialGradient id="taijiGold" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#FFFBEB"/>
+                        <stop offset="45%" stop-color="#FDE68A"/>
+                        <stop offset="100%" stop-color="#F59E0B"/>
+                    </radialGradient>
+                    <radialGradient id="taijiDark" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#3B0764"/>
+                        <stop offset="100%" stop-color="#090514"/>
+                    </radialGradient>
+                    <filter id="taijiGlow" x="-30%" y="-30%" width="160%" height="160%">
+                        <feGaussianBlur stdDeviation="3.5" result="blur"/>
+                        <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+                    </filter>
+                </defs>
+                <!-- 外层乾坤八卦八极星轨 -->
+                <circle cx="50" cy="50" r="48" fill="none" stroke="url(#taijiGold)" stroke-width="2" stroke-dasharray="6, 3" opacity="0.95"/>
+                <circle cx="50" cy="50" r="43" fill="none" stroke="#FDE68A" stroke-width="1" opacity="0.6"/>
+                <!-- 太极双仪主体 -->
+                <g filter="url(#taijiGlow)">
+                    <!-- 阳鱼（金色流光） -->
+                    <path d="M 50,8 A 42,42 0 0,1 50,92 A 21,21 0 0,1 50,50 A 21,21 0 0,0 50,8 Z" fill="url(#taijiGold)"/>
+                    <!-- 阴鱼（玄紫虚空） -->
+                    <path d="M 50,8 A 42,42 0 0,0 50,92 A 21,21 0 0,0 50,50 A 21,21 0 0,1 50,8 Z" fill="url(#taijiDark)"/>
+                    <!-- 阳中有阴 -->
+                    <circle cx="50" cy="29" r="6" fill="url(#taijiDark)"/>
+                    <circle cx="50" cy="29" r="2.2" fill="#FDE68A"/>
+                    <!-- 阴中有阳 -->
+                    <circle cx="50" cy="71" r="6" fill="url(#taijiGold)"/>
+                    <circle cx="50" cy="71" r="2.2" fill="#3B0764"/>
+                </g>
+            </svg>
+        </div>
+        <p id="loading-text">玄机运转，神意通达...</p>
+    </div>
+
+    <!-- ⚙️ 管理员快捷悬浮球（仅对指定管理员展示） -->
+    <button id="admin-float-btn" class="admin-float-btn" style="display: none !important;" title="进入管理后台">⚙️ 管理后台</button>
+
+    <!-- 👑 PRO 专属灵签拦截引导模态框 -->
+    <div id="pro-intercept-modal" class="custom-modal-overlay hidden">
+        <div class="custom-modal-dialog">
+            <div class="custom-modal-header">
+                <h3>👑 PRO 专属灵签神机</h3>
+                <button class="modal-close-btn" id="pro-modal-close">✕</button>
+            </div>
+            <div class="custom-modal-body text-center">
+                <div class="pro-modal-icon">✨</div>
+                <h4 id="pro-modal-title">尊享法坛 · 专属签种</h4>
+                <p id="pro-modal-msg">此签为 PRO 尊享专属签种，开通 PRO 会员或消耗功德积分即可请示！</p>
+                <div class="pro-modal-actions">
+                    <button id="use-points-draw-btn" class="action-btn points-btn">🪙 消耗 10 积分请示</button>
+                    <button id="open-stars-from-pro-btn" class="action-btn stars-btn">⭐ Telegram Stars 升级会员</button>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- 主应用 -->
-    <div id="app" class="app hidden">
-
-        <!-- 首页 -->
-        <div id="home" class="page visible">
-            <div class="header-icon">🧬</div>
-            <h1 class="title">SBTI 2026<br>疯狂指数个性测试</h1>
-            <p class="subtitle">6道题 · 随机抽取 · AI智能分析</p>
-
-            <div class="features">
-                <div class="feature">
-                    <span class="feature-icon">📝</span>
-                    <span>随机6题防背答案</span>
-                </div>
-                <div class="feature">
-                    <span class="feature-icon">🤖</span>
-                    <span>AI动态分析结果</span>
-                </div>
-                <div class="feature">
-                    <span class="feature-icon">🎨</span>
-                    <span>专属梗图结果卡</span>
-                </div>
+    <!-- ⭐ Telegram Stars 充值中心模态框 -->
+    <div id="stars-modal" class="custom-modal-overlay hidden">
+        <div class="custom-modal-dialog">
+            <div class="custom-modal-header">
+                <h3>⭐ Telegram Stars 功德充值</h3>
+                <button class="modal-close-btn" id="stars-modal-close">✕</button>
             </div>
-
-            <button class="btn-primary" id="start-btn">开始测试</button>
-
-            <div class="crosspromo">
-                <p>试试其他玄学服务</p>
-                <div class="promo-links">
-                    <a href="https://t.me/EasternMysteryBot?start=bazi" class="promo-link">🔮 八字算命</a>
-                    <a href="https://t.me/EasternMysteryBot?start=yinyuan" class="promo-link">💕 姻缘测算</a>
-                    <a href="https://t.me/EasternMysteryBot?start=ziwei" class="promo-link">✨ 紫微斗数</a>
-                    <a href="https://t.me/EasternMysteryBot?start=jishi" class="promo-link">🕐 吉时查询</a>
-                    <a href="https://t.me/EasternMysteryBot?start=qiming" class="promo-link">🍼 取名能手</a>
-                    <a href="https://t.me/EasternMysteryBot?start=today" class="promo-link">🌤️ 今日运势</a>
-                </div>
+            <div class="custom-modal-body">
+                <p class="modal-desc">布施功德，福泽绵长。支持使用 Telegram Stars (⭐️) 升级 PRO 尊享或增添功德积分：</p>
+                <div id="stars-packages-list" class="stars-packages-list"></div>
             </div>
         </div>
+    </div>
 
-        <!-- 题目页 -->
-        <div id="quiz" class="page">
-            <div class="quiz-header">
-                <div class="progress-bar">
-                    <div class="progress-fill" id="progress-fill"></div>
+    <!-- ⚙️ 全功能管理员控制台模态框 -->
+    <div id="admin-modal" class="custom-modal-overlay hidden">
+        <div class="custom-modal-dialog admin-dialog">
+            <div class="custom-modal-header admin-modal-header">
+                <div class="admin-header-title-wrap">
+                    <h3>⚙️ AI灵签 · 全功能管理控制台</h3>
+                    <a href="/admin" target="_blank" class="admin-web-portal-link" title="在浏览器打开独立网页端后台">🌐 独立网页后台</a>
                 </div>
-                <div class="quiz-meta">
-                    <span id="step-label">第 1/6 题</span>
-                    <span id="ai-badge" class="hidden">🤖 AI动态题</span>
-                </div>
+                <button class="modal-close-btn" id="admin-modal-close" aria-label="关闭">✕</button>
             </div>
-
-            <div class="question-card">
-                <p class="question-text" id="question-text"></p>
+            <!-- 管理员密码认证 -->
+            <div id="admin-login-view" class="admin-view">
+                <p class="admin-tip">请输入管理员口令进入管理后台：</p>
+                <div class="admin-input-row">
+                    <input type="password" id="admin-pwd-input" placeholder="请输入管理员认证口令" />
+                    <button id="admin-login-submit" class="action-btn">解锁后台</button>
+                </div>
+                <p id="admin-login-err" class="error-text"></p>
             </div>
-
-            <div class="options" id="options"></div>
-        </div>
-
-        <!-- 结果页 -->
-        <div id="result" class="page">
-            <div class="result-card">
-                <div class="result-header">
-                    <div class="result-icon" id="result-icon">🧬</div>
-                    <div class="result-badge" id="result-badge-cn">加载中...</div>
-                    <div class="result-badge-en" id="result-badge-en">Loading...</div>
+            <!-- 控制台主面板 -->
+            <div id="admin-panel-view" class="admin-view hidden">
+                <div class="admin-tabs">
+                    <button class="admin-tab active" data-tab="tab-params">⭐ 定价与规则</button>
+                    <button class="admin-tab" data-tab="tab-stars">📦 全部套餐</button>
+                    <button class="admin-tab" data-tab="tab-users">👥 用户权限</button>
+                    <button class="admin-tab" data-tab="tab-cms">✍️ 文案按钮</button>
+                    <button class="admin-tab" data-tab="tab-orders">📊 财务流水</button>
                 </div>
+                <div class="admin-tab-content hidden" id="tab-users">
+                    <div class="admin-stats-bar" id="admin-stats-bar"></div>
+                    <div class="admin-search-row">
+                        <input type="text" id="user-search-input" placeholder="按用户ID/昵称快速搜索..." />
+                    </div>
 
-                <div class="result-user" id="result-user">你的专属档案</div>
+                    <!-- 🚨 高危重置管理区：用户数据清0与财务流水清0同屏直观呈现 -->
+                    <div class="admin-danger-zone-bar" style="display: flex; justify-content: space-between; align-items: center; margin: 10px 0 8px; padding: 8px 12px; background: rgba(239, 68, 68, 0.08); border: 1px dashed rgba(239, 68, 68, 0.35); border-radius: 10px; gap: 8px; flex-wrap: wrap;">
+                        <span style="font-size: 11.5px; font-weight: 800; color: #FCA5A5; display: flex; align-items: center; gap: 4px;">
+                            <span>🚨 数据清0重置：</span>
+                        </span>
+                        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                            <button type="button" id="app-user-clear-all-btn" class="action-btn" style="width: auto; padding: 5px 12px; font-size: 11.5px; margin: 0; background: rgba(239, 68, 68, 0.25); border: 1px solid rgba(239, 68, 68, 0.5); color: #FECACA; border-radius: 8px; font-weight: 700;">⚠️ 用户数据清0</button>
+                            <button type="button" id="app-orders-clear-btn-main" class="action-btn" style="width: auto; padding: 5px 12px; font-size: 11.5px; margin: 0; background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.5); color: #FDE68A; border-radius: 8px; font-weight: 700;">⚠️ 财务流水清0</button>
+                        </div>
+                    </div>
 
-                <div class="radar-section">
-                    <div class="radar-title">📊 六维雷达数据</div>
-                    <div id="score-bars" class="score-bars"></div>
-                    <div id="total-score" class="total-score"></div>
+                    <!-- 移动端批量操作与分页工具栏 -->
+                    <div class="admin-batch-bar" style="display: flex; justify-content: space-between; align-items: center; margin: 0 0 12px; gap: 8px; flex-wrap: wrap;">
+                        <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                            <button type="button" id="app-user-select-all-btn" class="action-btn" style="width: auto; padding: 5px 10px; font-size: 11.5px; margin: 0; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.2); border-radius: 8px;">☑️ 全选</button>
+                            <button type="button" id="app-user-deselect-btn" class="action-btn secondary-btn" style="width: auto; padding: 5px 10px; font-size: 11.5px; margin: 0; border-radius: 8px;">取消</button>
+                            <button type="button" id="app-user-batch-del-btn" class="action-btn" style="width: auto; padding: 5px 12px; font-size: 11.5px; margin: 0; background: linear-gradient(135deg, #EF4444, #DC2626); border: 1px solid #F87171; border-radius: 8px; color: #FFF; font-weight: 700; box-shadow: 0 2px 8px rgba(239, 68, 68, 0.4); display: none;">🗑️ 批量删除 (<span id="app-user-sel-count">0</span>)</button>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: #94A3B8;">
+                            <span>每页:</span>
+                            <select id="app-user-pagesize" style="background: #1E293B; color: #F1F5F9; border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 4px 6px; font-size: 11.5px;">
+                                <option value="10">10条</option>
+                                <option value="20" selected>20条</option>
+                                <option value="50">50条</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="admin-table-wrapper" style="overflow: visible; border: none; background: transparent;">
+                        <table class="admin-table" id="admin-users-table" style="border: none; background: transparent;">
+                            <tbody id="admin-users-tbody" style="display: block;"></tbody>
+                        </table>
+                    </div>
+
+                    <!-- 移动端底部分页导航控制器 -->
+                    <div id="app-user-pagination" class="app-pagination-bar">
+                        <button type="button" id="app-user-prev-page" class="app-page-nav-btn">◀ 上一页</button>
+                        <span id="app-user-page-info" class="app-page-nav-info">第 1/1 页 (共 0 人)</span>
+                        <button type="button" id="app-user-next-page" class="app-page-nav-btn">下一页 ▶</button>
+                    </div>
                 </div>
-
-                <div class="diagnosis-section">
-                    <div class="diagnosis-title">🧠 AI 诊断报告</div>
-                    <p class="diagnosis-text" id="diagnosis-text"></p>
+                <div class="admin-tab-content hidden" id="tab-cms">
+                    <div class="admin-form-group">
+                        <label>主品牌标题：</label>
+                        <input type="text" id="cfg-brand-title" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>副标题标语：</label>
+                        <input type="text" id="cfg-subtitle" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>摇签按钮文案：</label>
+                        <input type="text" id="cfg-btn-draw" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>掷筊按钮文案：</label>
+                        <input type="text" id="cfg-btn-bwei" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>解签按钮文案：</label>
+                        <input type="text" id="cfg-btn-interpret" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>底栏寄语与版权：</label>
+                        <input type="text" id="cfg-footer-text" />
+                    </div>
+                    <button id="save-cms-btn" class="action-btn">💾 保存文案与按钮</button>
                 </div>
+                <div class="admin-tab-content" id="tab-params">
+                    <!-- 置顶显眼：PRO会员与功德积分价格自定义区 -->
+                    <div class="admin-pricing-quick-box" style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(16, 185, 129, 0.08)); border: 1.5px solid rgba(245, 158, 11, 0.45); border-radius: 12px; padding: 14px; margin-bottom: 18px; box-shadow: 0 4px 16px rgba(0,0,0,0.3);">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                            <h3 style="margin: 0; font-size: 15px; font-weight: 800; color: #FDE68A; display: flex; align-items: center; gap: 6px;">
+                                <span>⭐ PRO会员与功德充值价格自定义</span>
+                            </h3>
+                            <span style="font-size: 11px; background: rgba(245, 158, 11, 0.25); color: #FBBF24; padding: 2px 7px; border-radius: 6px; border: 1px solid rgba(245, 158, 11, 0.35);">前台实时联动</span>
+                        </div>
+                        <p style="font-size: 12px; color: #CBD5E1; margin: 0 0 12px; line-height: 1.5;">在此可直接修改 PRO 会员以及各功德充值档位的 <strong>Telegram Stars (⭐) 价格</strong> 和 <strong>获得天数/点数</strong>：</p>
+                        <div id="admin-stars-quick-editor"></div>
+                    </div>
 
-                <button class="btn-primary" id="share-btn">📤 分享结果</button>
-                <button class="btn-secondary" id="retest-btn" style="width:100%; margin-top:10px;">🔄 重新测试</button>
+                    <h4 style="margin: 16px 0 10px; color: #EC4899; font-size: 13.5px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">🛡️ 指定管理员权限设置（严格用户ID白名单）</h4>
+                    <div class="admin-form-group">
+                        <label>指定管理员 Telegram ID（多个ID用英文逗号分隔，仅指定的白名单用户开放并显示管理后台）：</label>
+                        <input type="text" id="cfg-admin-telegram-ids" placeholder="例如: 12345678, 87654321" />
+                    </div>
 
-                <div class="crosspromo">
-                    <p>🎯 你可能还会喜欢</p>
-                    <div class="promo-links">
-                        <a href="https://t.me/EasternMysteryBot?start=bazi" class="promo-link">🔮 八字算命</a>
-                        <a href="https://t.me/EasternMysteryBot?start=yinyuan" class="promo-link">💕 姻缘测算</a>
-                        <a href="https://t.me/EasternMysteryBot?start=ziwei" class="promo-link">✨ 紫微斗数</a>
-                        <a href="https://t.me/EasternMysteryBot?start=today" class="promo-link">🌤️ 今日运势</a>
-                        <a href="https://t.me/EasternMysteryBot?start=jishi" class="promo-link">🕐 吉时查询</a>
-                        <a href="https://t.me/EasternMysteryBot?start=qiming" class="promo-link">🍼 取名能手</a>
+                    <h4 style="margin: 16px 0 10px; color: #93C5FD; font-size: 13.5px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">⚙️ 求签频次与积分规则设置</h4>
+                    <div class="admin-form-group">
+                        <label>普通用户每日免费求签次数：</label>
+                        <input type="number" id="cfg-daily-free-times" min="1" max="100" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>PRO 尊享用户每日免费次数：</label>
+                        <input type="number" id="cfg-pro-daily-times" min="1" max="999" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>单次求签消耗积分（免费次数耗尽后）：</label>
+                        <input type="number" id="cfg-points-per-draw" min="0" max="1000" />
+                    </div>
+                    <div class="admin-form-group">
+                        <label>新用户初始赠送积分：</label>
+                        <input type="number" id="cfg-initial-points" min="0" max="10000" />
+                    </div>
+                    <h4 style="margin: 16px 0 8px; color: #F59E0B; font-size: 13.5px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">八大签种 PRO 专属权限设置：</h4>
+                    <div id="admin-fortune-types-toggles" class="admin-toggles-grid"></div>
+                    <button id="save-params-btn" class="action-btn" style="margin-top: 14px; font-weight: 800; font-size: 14px; background: linear-gradient(135deg, #F59E0B, #D97706); box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4);">💾 保存全部价格与规则设置</button>
+                </div>
+                <div class="admin-tab-content hidden" id="tab-stars">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                        <p class="admin-tip" style="margin: 0; font-size: 12.5px;">自由配置 Telegram Stars 充值与订阅套餐：所有数值、价格、天数与积分均可任意自定义增删修改：</p>
+                        <button type="button" id="add-stars-pkg-btn" class="action-btn" style="width: auto; padding: 7px 14px; font-size: 12.5px; font-weight: 700; background: linear-gradient(135deg, #10B981, #059669); border-color: #34D399; margin: 0; box-shadow: 0 2px 10px rgba(16, 185, 129, 0.35);">➕ 新增自定义套餐</button>
+                    </div>
+                    <div id="admin-stars-packages-editor"></div>
+                    <button id="save-stars-cfg-btn" class="action-btn">💾 保存 Stars 套餐与定价设置</button>
+                </div>
+                <div class="admin-tab-content hidden" id="tab-orders">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                        <span style="font-size: 12px; color: #CBD5E1;">全平台 Stars 充值订单明细：</span>
+                        <button type="button" id="app-orders-clear-btn" class="action-btn" style="width: auto; padding: 4px 10px; font-size: 11px; margin: 0; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #FCA5A5; border-radius: 6px;">⚠️ 财务流水清0</button>
+                    </div>
+                    <div class="admin-stats-bar" id="admin-orders-stats-bar"></div>
+                    <div class="admin-table-wrapper">
+                        <table class="admin-table" id="admin-orders-table">
+                            <thead>
+                                <tr>
+                                    <th>订单编号</th>
+                                    <th>用户</th>
+                                    <th>购买套餐</th>
+                                    <th>Stars金额</th>
+                                    <th>支付时间</th>
+                                    <th>订单状态</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-orders-tbody"></tbody>
+                        </table>
                     </div>
                 </div>
             </div>
         </div>
-
     </div>
 
-    <script src="questions.js"></script>
-    <script src="app.js"></script>
+    <!-- 通用管理高危确认弹窗 (Custom Safe Confirm Modal, 居中浮层，完全覆盖且隶属于控制台体系) -->
+    <div id="admin-safe-confirm-modal" class="custom-safe-confirm-overlay hidden">
+        <div class="custom-safe-confirm-dialog">
+            <div class="safe-confirm-header">
+                <span class="safe-confirm-icon">🚨</span>
+                <h3 id="safe-confirm-title" class="safe-confirm-title">高危操作确认</h3>
+            </div>
+            <p id="safe-confirm-desc" class="safe-confirm-desc"></p>
+            <div class="safe-confirm-code-box">
+                <span class="safe-confirm-code-tip">请在下方输入确认口令：</span>
+                <strong id="safe-confirm-expected" class="safe-confirm-code-value"></strong>
+            </div>
+            <input type="text" id="safe-confirm-input" class="admin-input-control safe-confirm-input" placeholder="在此输入确认口令..." autocomplete="off" />
+            <div class="safe-confirm-actions">
+                <button type="button" id="safe-confirm-cancel" class="action-btn secondary-btn" style="flex: 1; margin: 0; padding: 9px; font-size: 13px;">取消</button>
+                <button type="button" id="safe-confirm-ok" class="action-btn safe-confirm-ok-btn" style="flex: 1; margin: 0; padding: 9px; font-size: 13px;">确认执行</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="html2canvas.min.js"></script>
+    <script src="sbti_questions.js"></script>
+    <script src="sound.js?v=2.6.0"></script>
+    <script src="fx.js?v=2.6.0"></script>
+    <script src="app.js?v=3.3.0"></script>
 </body>
 </html>

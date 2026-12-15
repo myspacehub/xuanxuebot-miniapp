@@ -1,0 +1,123 @@
+{
+  "adminConfig": {
+    "adminPassword": "admin888",
+    "adminTelegramIds": [
+      "888",
+      "777777"
+    ]
+  },
+  "siteConfig": {
+    "brandTitle": "🔮 灵境玄学 · AI灵签与六维命理",
+    "brandBadge": "2.0 PRO",
+    "brandCrystal": "🔮",
+    "subtitle": "东方神算法道 · SBTI 六维人格 · 诚心感应",
+    "dailyFreeTimes": 8,
+    "proDailyTimes": 20,
+    "pointsPerDraw": 10,
+    "pointsPerInterpretation": 20,
+    "initialUserPoints": 50,
+    "footerText": "☯️ 易道在心，福自我求 · 签诗旨在启迪慧思，顺应天时，行善必有余庆"
+  },
+  "uiTexts": {
+    "drawBtn": "🙏 诚心摇签",
+    "bweiBtn": "🎲 诚心掷筊求印证",
+    "skipBweiBtn": "直接恭阅签文 ⏩",
+    "interpretBtn": "🔮 AI国学宗师深度解签",
+    "reshuffleBtn": "🔄 重新摇签",
+    "shareBtn": "📤 分享福缘画卷",
+    "homeBtn": "🏠 再请一签",
+    "prayerText": "凝神聚气，摇动灵筒，感召天地神机降临",
+    "bweiTip": "周易民俗：得签后掷筊，一阴一阳获「圣筊」，方印证此签确为神意指引。"
+  },
+  "fortuneTypeSettings": {
+    "guanyin": {
+      "id": "guanyin",
+      "name": "观音灵签",
+      "icon": "🙏",
+      "isPro": false,
+      "proOnly": false
+    },
+    "guandi": {
+      "id": "guandi",
+      "name": "关帝灵签",
+      "icon": "🗡️",
+      "isPro": false,
+      "proOnly": false
+    },
+    "caishen": {
+      "id": "caishen",
+      "name": "玄坛财神灵签",
+      "icon": "💰",
+      "isPro": false,
+      "proOnly": false
+    },
+    "yuelao": {
+      "id": "yuelao",
+      "name": "月老灵签",
+      "icon": "❤️",
+      "isPro": false,
+      "proOnly": false
+    },
+    "huangdaxian": {
+      "id": "huangdaxian",
+      "name": "黄大仙灵签",
+      "icon": "✨",
+      "isPro": false,
+      "proOnly": false
+    },
+    "tudigong": {
+      "id": "tudigong",
+      "name": "土地公灵签",
+      "icon": "🌾",
+      "isPro": false,
+      "proOnly": false
+    },
+    "lvzu": {
+      "id": "lvzu",
+      "name": "吕祖灵签",
+      "icon": "📜",
+      "isPro": false,
+      "proOnly": false
+    },
+    "chegong": {
+      "id": "chegong",
+      "name": "车公灵签",
+      "icon": "🎡",
+      "isPro": false,
+      "proOnly": false
+    },
+    "mazu": {
+      "id": "mazu",
+      "name": "天后妈祖灵签",
+      "icon": "🌊",
+      "isPro": false,
+      "proOnly": false
+    }
+  },
+  "starsPackages": [
+    {
+      "id": "pkg_points_50",
+      "stars": 10,
+      "points": 50,
+      "name": "功德仙丹包",
+      "desc": "充值 50 点功德积分，尊享 5 次深度解签推演",
+      "isPro": false
+    },
+    {
+      "id": "pkg_points_150",
+      "stars": 25,
+      "points": 150,
+      "name": "功德无量包",
+      "desc": "超值充值 150 点功德积分，畅享命理因事深度推演",
+      "isPro": false
+    },
+    {
+      "id": "pkg_pro_lifetime",
+      "stars": 50,
+      "points": 500,
+      "name": "终身尊享缘主",
+      "desc": "永久解锁全部专属签种、每日 20 次免费求签与特权标识",
+      "isPro": true
+    }
+  ]
+}

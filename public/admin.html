@@ -1,0 +1,2254 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🔮 AI灵签 · 全功能管理员综合控制台 (Admin Portal)</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔮</text></svg>">
+    <style>
+        :root {
+            --bg-dark: #0a0e1a;
+            --bg-card: rgba(18, 26, 47, 0.75);
+            --bg-card-hover: rgba(28, 38, 68, 0.85);
+            --border-color: rgba(255, 255, 255, 0.08);
+            --border-gold: rgba(245, 158, 11, 0.35);
+            --primary: #f59e0b;
+            --primary-hover: #d97706;
+            --accent-purple: #8b5cf6;
+            --accent-green: #10b981;
+            --accent-blue: #3b82f6;
+            --accent-pink: #ec4899;
+            --accent-red: #ef4444;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+            background-color: var(--bg-dark);
+            background-image: 
+                radial-gradient(circle at 15% 15%, rgba(139, 92, 246, 0.12) 0%, transparent 40%),
+                radial-gradient(circle at 85% 25%, rgba(245, 158, 11, 0.12) 0%, transparent 45%),
+                radial-gradient(circle at 50% 85%, rgba(16, 185, 129, 0.08) 0%, transparent 50%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+        }
+
+        /* 顶部导航栏 */
+        .admin-nav {
+            background: rgba(10, 14, 26, 0.85);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--border-color);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            padding: 12px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .nav-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            text-decoration: none;
+            color: inherit;
+        }
+
+        .nav-logo {
+            font-size: 26px;
+            filter: drop-shadow(0 0 8px rgba(245, 158, 11, 0.6));
+        }
+
+        .nav-title-group h1 {
+            font-size: 17px;
+            font-weight: 800;
+            background: linear-gradient(135deg, #FDE68A, #F59E0B, #EF4444);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 0.5px;
+        }
+
+        .nav-title-group p {
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .nav-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .badge-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            border: 1px solid transparent;
+        }
+
+        .badge-neon {
+            background: rgba(6, 182, 212, 0.15);
+            color: #22d3ee;
+            border-color: rgba(6, 182, 212, 0.3);
+        }
+
+        .badge-render {
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.3);
+        }
+
+        .badge-local {
+            background: rgba(245, 158, 11, 0.15);
+            color: #fbbf24;
+            border-color: rgba(245, 158, 11, 0.3);
+        }
+
+        .btn-logout {
+            background: rgba(239, 68, 68, 0.15);
+            color: #f87171;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+            border-radius: 8px;
+            padding: 6px 12px;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn-logout:hover {
+            background: rgba(239, 68, 68, 0.25);
+            color: #fff;
+        }
+
+        /* 页面主体容器 */
+        .admin-container {
+            max-width: 1300px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 24px 20px;
+            flex: 1;
+        }
+
+        /* 登录认证面板 */
+        .login-wrapper {
+            max-width: 440px;
+            margin: 80px auto;
+            background: var(--bg-card);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--border-gold);
+            border-radius: 20px;
+            padding: 36px 32px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+            text-align: center;
+        }
+
+        .login-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.7));
+        }
+
+        .login-wrapper h2 {
+            font-size: 20px;
+            font-weight: 800;
+            color: #FDE68A;
+            margin-bottom: 8px;
+        }
+
+        .login-wrapper p {
+            font-size: 13px;
+            color: var(--text-muted);
+            margin-bottom: 24px;
+        }
+
+        .form-group {
+            margin-bottom: 18px;
+            text-align: left;
+        }
+
+        .form-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: 600;
+            color: #cbd5e1;
+            margin-bottom: 8px;
+        }
+
+        .input-text, .input-select, .input-textarea {
+            width: 100%;
+            padding: 11px 14px;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #fff;
+            font-size: 14px;
+            outline: none;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .input-text:focus, .input-select:focus, .input-textarea:focus {
+            border-color: var(--primary);
+            box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+            background: rgba(15, 23, 42, 0.9);
+        }
+
+        .btn-action {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            padding: 12px 20px;
+            border-radius: 10px;
+            border: none;
+            background: linear-gradient(135deg, #F59E0B, #D97706);
+            color: #0b0f19;
+            font-size: 14.5px;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 4px 16px rgba(245, 158, 11, 0.35);
+            transition: all 0.2s;
+        }
+
+        .btn-action:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 6px 20px rgba(245, 158, 11, 0.5);
+        }
+
+        .btn-secondary {
+            background: rgba(255, 255, 255, 0.08);
+            color: #e2e8f0;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: none;
+        }
+
+        .btn-secondary:hover {
+            background: rgba(255, 255, 255, 0.14);
+            color: #fff;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-success {
+            background: linear-gradient(135deg, #10B981, #059669);
+            color: #fff;
+            box-shadow: 0 4px 16px rgba(16, 185, 129, 0.35);
+        }
+
+        .btn-success:hover {
+            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.5);
+        }
+
+        .error-msg {
+            color: #f87171;
+            font-size: 13px;
+            margin-top: 10px;
+        }
+
+        /* 核心仪表盘与统计卡片 */
+        .dashboard-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .dashboard-header h2 {
+            font-size: 22px;
+            font-weight: 800;
+            color: #fff;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .sync-badge-live {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            background: rgba(16, 185, 129, 0.15);
+            color: #34d399;
+            padding: 4px 10px;
+            border-radius: 999px;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 28px;
+        }
+
+        .stat-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 16px;
+            padding: 18px 20px;
+            transition: all 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: var(--card-accent, var(--primary));
+        }
+
+        .stat-card:hover {
+            transform: translateY(-2px);
+            background: var(--bg-card-hover);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .stat-title {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .stat-value {
+            font-size: 26px;
+            font-weight: 800;
+            color: #fff;
+            letter-spacing: -0.5px;
+        }
+
+        .stat-meta {
+            font-size: 11.5px;
+            color: var(--text-dim);
+            margin-top: 4px;
+        }
+
+        /* 选项卡导航 */
+        .tabs-header {
+            display: flex;
+            gap: 8px;
+            border-bottom: 1px solid var(--border-color);
+            margin-bottom: 24px;
+            overflow-x: auto;
+            padding-bottom: 2px;
+            scrollbar-width: none;
+        }
+
+        .tabs-header::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            padding: 10px 18px;
+            color: var(--text-muted);
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 10px 10px 0 0;
+            border-bottom: 2.5px solid transparent;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            transition: all 0.2s;
+        }
+
+        .tab-btn:hover {
+            color: #fff;
+            background: rgba(255, 255, 255, 0.04);
+        }
+
+        .tab-btn.active {
+            color: #FDE68A;
+            border-bottom-color: var(--primary);
+            background: rgba(245, 158, 11, 0.08);
+        }
+
+        /* 内容板块 */
+        .tab-pane {
+            display: none;
+            animation: fadeIn 0.25s ease;
+        }
+
+        .tab-pane.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .panel-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 18px;
+            padding: 24px;
+            margin-bottom: 24px;
+            box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35);
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+            gap: 12px;
+            padding-bottom: 14px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+        }
+
+        .panel-title {
+            font-size: 16px;
+            font-weight: 700;
+            color: #FDE68A;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .panel-desc {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+
+        /* 表格样式 */
+        .table-responsive {
+            width: 100%;
+            overflow-x: auto;
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+        }
+
+        .admin-table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 13.5px;
+        }
+
+        .admin-table th {
+            background: rgba(15, 23, 42, 0.85);
+            padding: 12px 16px;
+            font-weight: 600;
+            color: var(--text-muted);
+            border-bottom: 1px solid var(--border-color);
+            white-space: nowrap;
+        }
+
+        .admin-table td {
+            padding: 14px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            color: #cbd5e1;
+            vertical-align: middle;
+        }
+
+        .admin-table tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        /* 标签与徽章 */
+        .role-badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 6px;
+            font-size: 11.5px;
+            font-weight: 700;
+        }
+
+        .role-admin { background: rgba(236, 72, 153, 0.2); color: #f472b6; border: 1px solid rgba(236, 72, 153, 0.4); }
+        .role-pro { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+        .role-user { background: rgba(148, 163, 184, 0.15); color: #94a3b8; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+        .status-paid { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .status-pending { background: rgba(245, 158, 11, 0.2); color: #fbbf24; }
+
+        /* 套餐卡片编辑网格 */
+        .package-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .package-card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1.5px solid rgba(255, 255, 255, 0.08);
+            border-radius: 14px;
+            padding: 16px;
+            position: relative;
+            transition: all 0.2s;
+        }
+
+        .package-card.highlight {
+            border-color: rgba(245, 158, 11, 0.5);
+            background: rgba(245, 158, 11, 0.05);
+            box-shadow: 0 4px 20px rgba(245, 158, 11, 0.15);
+        }
+
+        .pkg-badge-tag {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            font-size: 11px;
+            background: rgba(245, 158, 11, 0.2);
+            color: #fbbf24;
+            padding: 2px 7px;
+            border-radius: 6px;
+            border: 1px solid rgba(245, 158, 11, 0.3);
+        }
+
+        .pkg-field-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+
+        .pkg-field-row label {
+            width: 70px;
+            font-size: 12px;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        /* 签种权限切换矩阵 */
+        .toggle-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+
+        .toggle-item {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 10px 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .toggle-item span {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #e2e8f0;
+        }
+
+        /* 数据库指引与提示盒 */
+        .guide-box {
+            background: rgba(6, 182, 212, 0.06);
+            border: 1px solid rgba(6, 182, 212, 0.25);
+            border-radius: 14px;
+            padding: 16px 20px;
+            margin-top: 16px;
+            font-size: 13px;
+            line-height: 1.6;
+            color: #93c5fd;
+        }
+
+        .guide-box code {
+            background: rgba(0, 0, 0, 0.4);
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: monospace;
+            color: #fde68a;
+        }
+
+        /* Toast 浮动提示 */
+        .toast-box {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(12px);
+            border: 1px solid var(--border-gold);
+            color: #fff;
+            padding: 12px 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            font-size: 13.5px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            transform: translateY(100px);
+            opacity: 0;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .toast-box.show {
+            transform: translateY(0);
+            opacity: 1;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        @media (max-width: 768px) {
+            .admin-nav {
+                padding: 10px 16px;
+            }
+            .admin-container {
+                padding: 16px 12px;
+            }
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+            .panel-card {
+                padding: 16px;
+            }
+            .package-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 顶部导航栏 -->
+    <nav class="admin-nav">
+        <div class="nav-brand">
+            <span class="nav-logo">🔮</span>
+            <div class="nav-title-group">
+                <h1>AI灵签 · 管理员综合控制台</h1>
+                <p>Telegram 端与独立网页端参数实时毫秒级同步</p>
+            </div>
+        </div>
+        <div class="nav-actions">
+            <span id="nav-db-badge" class="badge-pill badge-local">
+                <span>●</span> <span id="nav-db-text">本地存储</span>
+            </span>
+            <button id="nav-logout-btn" class="btn-logout hidden" onclick="adminLogout()">退出登录</button>
+        </div>
+    </nav>
+
+    <!-- 主体容器 -->
+    <main class="admin-container">
+
+        <!-- 1. 管理员登录视图 (未登录时显示) -->
+        <div id="view-login" class="login-wrapper">
+            <div class="login-icon">🔐</div>
+            <h2>管理员身份认证</h2>
+            <p>请输入后台管理认证口令以进入综合控制台：</p>
+            <div class="form-group">
+                <input type="password" id="login-pwd-input" class="input-text" placeholder="请输入管理员认证口令" autocomplete="current-password" />
+            </div>
+            <button class="btn-action" onclick="submitAdminLogin()">
+                <span>🔓</span> 解锁控制台
+            </button>
+            <p id="login-err-msg" class="error-msg hidden"></p>
+        </div>
+
+        <!-- 2. 控制台主视图 (登录后显示) -->
+        <div id="view-dashboard" class="hidden">
+            
+            <!-- 头部状态与双端同步指示 -->
+            <div class="dashboard-header">
+                <h2>
+                    <span>⚙️ 系统全景与运行状态</span>
+                    <span class="sync-badge-live">
+                        <span style="color:#10B981; animation: pulse 1.5s infinite;">●</span> 双端实时同步中
+                    </span>
+                </h2>
+                <div style="display: flex; gap: 10px;">
+                    <button class="btn-action btn-secondary" style="width: auto; padding: 8px 16px; font-size: 13px;" onclick="refreshAllData()">
+                        <span>🔄</span> 刷新全盘数据
+                    </button>
+                    <a href="/" target="_blank" class="btn-action" style="width: auto; padding: 8px 16px; font-size: 13px; text-decoration: none;">
+                        <span>🔮</span> 打开用户前端
+                    </a>
+                </div>
+            </div>
+
+            <!-- 数据概览指标卡片 -->
+            <div class="stats-grid">
+                <div class="stat-card" style="--card-accent: #8B5CF6;">
+                    <div class="stat-title"><span>👥</span> 注册缘主总数</div>
+                    <div class="stat-value" id="stat-total-users">0</div>
+                    <div class="stat-meta" id="stat-users-today">系统累计缘主档案</div>
+                </div>
+                <div class="stat-card" style="--card-accent: #F59E0B;">
+                    <div class="stat-title"><span>👑</span> PRO 尊享会员数</div>
+                    <div class="stat-value" id="stat-pro-users">0</div>
+                    <div class="stat-meta">享有专属解签与签种</div>
+                </div>
+                <div class="stat-card" style="--card-accent: #10B981;">
+                    <div class="stat-title"><span>🪙</span> 全局功德积分池</div>
+                    <div class="stat-value" id="stat-total-points">0</div>
+                    <div class="stat-meta">缘主持有积分总和</div>
+                </div>
+                <div class="stat-card" style="--card-accent: #06B6D4;">
+                    <div class="stat-title"><span>📜</span> 累计总求签次数</div>
+                    <div class="stat-value" id="stat-total-draws">0</div>
+                    <div class="stat-meta">全平台求签结缘总量</div>
+                </div>
+                <div class="stat-card" style="--card-accent: #EC4899;">
+                    <div class="stat-title"><span>⭐</span> Stars 累计总流水</div>
+                    <div class="stat-value" id="stat-total-stars">0</div>
+                    <div class="stat-meta" id="stat-today-stars">今日成交: 0 ⭐</div>
+                </div>
+            </div>
+
+            <!-- 选项卡导航栏 -->
+            <div class="tabs-header">
+                <button class="tab-btn active" data-target="pane-db">🗄️ 数据库连接与同步</button>
+                <button class="tab-btn" data-target="pane-pricing">⭐ 定价与规则设置</button>
+                <button class="tab-btn" data-target="pane-packages">📦 全部套餐与自定义价格</button>
+                <button class="tab-btn" data-target="pane-users">👥 缘主权限与档案</button>
+                <button class="tab-btn" data-target="pane-cms">✍️ 文案与按钮定制</button>
+                <button class="tab-btn" data-target="pane-orders">📊 财务与 Stars 订单</button>
+            </div>
+
+            <!-- Tab 1: 数据库连接与持久化设置 -->
+            <div id="pane-db" class="tab-pane active">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">🗄️ 外部数据库配置与持久化状态 (Neon / Render PostgreSQL)</div>
+                            <div class="panel-desc">配置 Render PostgreSQL 或外部数据库 (如 Neon/Supabase)，保证 Render 容器重启时数据与设置永不丢失，并与 Telegram 端即时同步。</div>
+                        </div>
+                        <button class="btn-action btn-success" style="width: auto; padding: 8px 16px; font-size: 13px;" onclick="triggerFullSync()">
+                            <span>🔄</span> 立即双向全量同步
+                        </button>
+                    </div>
+
+                    <!-- 当前数据库状态卡片 -->
+                    <div style="background: rgba(15, 23, 42, 0.7); border: 1.5px solid rgba(255, 255, 255, 0.1); border-radius: 14px; padding: 18px; margin-bottom: 20px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
+                            <div style="display: flex; align-items: center; gap: 10px;">
+                                <span style="font-size: 20px;">📡</span>
+                                <div>
+                                    <h4 style="font-size: 15px; color: #fff; margin: 0;">当前数据库存储引擎：<span id="db-engine-name" style="color: #FBBF24;">检测中...</span></h4>
+                                    <p id="db-engine-desc" style="font-size: 12px; color: var(--text-muted); margin-top: 3px;">自动建表、初次数据迁移与故障平滑降级已就绪</p>
+                                </div>
+                            </div>
+                            <span id="db-status-pill" class="badge-pill badge-local">检查中</span>
+                        </div>
+                        <div style="font-size: 13px; color: var(--text-muted); font-family: monospace; background: rgba(0, 0, 0, 0.3); padding: 8px 12px; border-radius: 8px; word-break: break-all;">
+                            DATABASE_URL: <span id="db-masked-url" style="color: #cbd5e1;">未配置 (降级为本地 JSON 存储)</span>
+                        </div>
+                        <div id="db-error-alert" class="error-msg hidden" style="margin-top: 10px;"></div>
+                    </div>
+
+                    <!-- 在线热连接外部数据库 -->
+                    <div class="form-group">
+                        <label>配置 / 切换外部数据库连接串 (DATABASE_URL)：</label>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                            <input type="text" id="cfg-database-url" class="input-text" style="flex: 1; min-width: 280px;" placeholder="postgresql://user:password@ep-xyz.neon.tech/neondb?sslmode=require" />
+                            <button class="btn-action" style="width: auto; padding: 10px 20px; white-space: nowrap;" onclick="connectExternalDb()">
+                                <span>⚡</span> 测试连接并热切换
+                            </button>
+                        </div>
+                        <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">支持 Neon (推荐)、Render PostgreSQL、Supabase 等标准 PostgreSQL 连接串，系统会自动创建 <code>app_config</code>、<code>app_users</code>、<code>app_orders</code> 表并迁移已有数据。</p>
+                    </div>
+
+                    <!-- Neon / Render 快速指引 -->
+                    <div class="guide-box">
+                        <strong style="color: #FDE68A;">💡 永久免费外部数据库推荐 (Neon Serverless PostgreSQL):</strong><br>
+                        1. 访问 <a href="https://neon.tech" target="_blank" style="color: #38bdf8; text-decoration: underline;">neon.tech</a> 注册免费账户并新建一个项目（Project）。<br>
+                        2. 在 Neon 控制面板点击 <strong>Connection Details</strong>，选择 <strong>Node.js</strong> 或直接复制 <code>postgresql://...</code> 连接串。<br>
+                        3. 粘贴到上方输入框点击【测试连接并热切换】，或者在 Render 环境变量中添加 <code>DATABASE_URL</code> 变量，即可享受永久持久化云端存储！
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 2: 定价与规则设置 -->
+            <div id="pane-pricing" class="tab-pane">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">⭐ 定价、求签规则与权限控制</div>
+                            <div class="panel-desc">设置用户每日免费求签次数、积分消耗、八大签种 PRO 专属权限及管理员白名单。</div>
+                        </div>
+                        <button class="btn-action" style="width: auto; padding: 8px 20px;" onclick="savePricingAndRules()">
+                            <span>💾</span> 保存全部规则与定价
+                        </button>
+                    </div>
+
+                    <!-- 置顶高亮：快速价格自定义区 -->
+                    <div style="background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(16, 185, 129, 0.08)); border: 1.5px solid rgba(245, 158, 11, 0.45); border-radius: 14px; padding: 18px; margin-bottom: 24px;">
+                        <h4 style="margin: 0 0 10px; font-size: 15px; color: #FDE68A; display: flex; align-items: center; gap: 8px;">
+                            <span>⭐ Telegram Stars (⭐) 价格与数值快捷调整</span>
+                            <span class="badge-pill badge-neon" style="font-size: 11px;">前台即刻生效</span>
+                        </h4>
+                        <p style="font-size: 12.5px; color: #cbd5e1; margin-bottom: 14px;">在此可直接微调 PRO 会员以及各功德充值档位的 <strong>Telegram Stars 价格</strong> 与 <strong>获得数值</strong>：</p>
+                        <div id="quick-stars-list" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px;"></div>
+                    </div>
+
+                    <!-- 管理员 Telegram ID 白名单 -->
+                    <div class="form-group" style="background: rgba(236, 72, 153, 0.06); border: 1px solid rgba(236, 72, 153, 0.25); border-radius: 12px; padding: 16px; margin-bottom: 24px;">
+                        <label style="color: #f472b6; font-size: 14px;">🛡️ 指定管理员 Telegram ID 白名单（严格控制）：</label>
+                        <input type="text" id="cfg-admin-telegram-ids" class="input-text" placeholder="例如: 12345678, 87654321 (多个 ID 用英文逗号隔开)" />
+                        <p style="font-size: 12px; color: var(--text-muted); margin-top: 6px;">
+                            指定白名单后，Telegram Mini App 端将<strong>仅对指定的 Telegram ID</strong> 开放并显示管理后台入口，非白名单用户将严格隐藏且无法调用管理员接口。
+                        </p>
+                    </div>
+
+                    <!-- 求签频次与积分规则 -->
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin-bottom: 24px;">
+                        <div class="form-group">
+                            <label>普通用户每日免费求签次数：</label>
+                            <input type="number" id="cfg-daily-free-times" class="input-text" min="1" max="100" />
+                        </div>
+                        <div class="form-group">
+                            <label>PRO 尊享用户每日免费次数：</label>
+                            <input type="number" id="cfg-pro-daily-times" class="input-text" min="1" max="999" />
+                        </div>
+                        <div class="form-group">
+                            <label>单次求签消耗积分（免费次数耗尽后）：</label>
+                            <input type="number" id="cfg-points-per-draw" class="input-text" min="0" max="1000" />
+                        </div>
+                        <div class="form-group">
+                            <label>新用户初始赠送积分：</label>
+                            <input type="number" id="cfg-initial-points" class="input-text" min="0" max="10000" />
+                        </div>
+                    </div>
+
+                    <!-- 八大签种 PRO 专属权限设置 -->
+                    <div class="form-group">
+                        <label style="color: #FDE68A;">📿 八大签种 PRO 专属权限设置（开启后普通用户需升级 PRO 方可抽取）：</label>
+                        <div id="fortune-types-grid" class="toggle-grid"></div>
+                    </div>
+
+                    <div style="margin-top: 24px; text-align: right;">
+                        <button class="btn-action" style="width: auto; padding: 12px 32px;" onclick="savePricingAndRules()">
+                            <span>💾</span> 保存全部规则与定价
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: 全部套餐与自定义价格 (增删改查) -->
+            <div id="pane-packages" class="tab-pane">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">📦 Telegram Stars 全部套餐管理与价格自定义</div>
+                            <div class="panel-desc">自由增删、修改所有 PRO 订阅与功德充值套餐。所有数值、价格、天数与积分均可任意自定义，并在前台页面实时联动展示。</div>
+                        </div>
+                        <div style="display: flex; gap: 10px;">
+                            <button class="btn-action btn-success" style="width: auto; padding: 8px 16px; font-size: 13px;" onclick="addNewStarsPackage()">
+                                <span>➕</span> 新增自定义套餐
+                            </button>
+                            <button class="btn-action" style="width: auto; padding: 8px 20px; font-size: 13px;" onclick="saveAllStarsPackages()">
+                                <span>💾</span> 保存全部套餐
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="stars-packages-container" class="package-grid"></div>
+
+                    <div style="text-align: right; margin-top: 16px;">
+                        <button class="btn-action" style="width: auto; padding: 12px 32px;" onclick="saveAllStarsPackages()">
+                            <span>💾</span> 保存全部套餐与价格设置
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 4: 缘主档案与权限管理 -->
+            <div id="pane-users" class="tab-pane">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">👥 缘主档案与权限管理</div>
+                            <div class="panel-desc">查看全平台缘主档案，支持多选、全选、取消全选、批量删除、单体保存/删除与自定义数量分页。</div>
+                        </div>
+                        <div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center;">
+                            <input type="text" id="user-search-keyword" class="input-text" style="width: 240px; padding: 7px 12px; font-size: 13px;" placeholder="按用户ID/昵称快速搜索..." oninput="onUserSearchInput()" />
+                            <button class="btn-action btn-secondary" style="width: auto; padding: 7px 14px; font-size: 13px;" onclick="loadUsersData()">
+                                <span>🔄</span> 刷新列表
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 批量操作与分页设置工具栏 -->
+                    <div class="batch-toolbar" style="display: flex; justify-content: space-between; align-items: center; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <button class="btn-action btn-secondary" style="width: auto; padding: 5px 12px; font-size: 12px;" onclick="selectAllUsersOnPage()">
+                                <span>☑️</span> 全选当页
+                            </button>
+                            <button class="btn-action btn-secondary" style="width: auto; padding: 5px 12px; font-size: 12px;" onclick="selectAllFilteredUsers()">
+                                <span>📑</span> 全选全部 (<span id="btn-total-filter-count">0</span>)
+                            </button>
+                            <button class="btn-action btn-secondary" style="width: auto; padding: 5px 12px; font-size: 12px;" onclick="deselectAllUsers()">
+                                <span>◻️</span> 取消全选
+                            </button>
+                            <span style="font-size: 12.5px; color: var(--text-muted); margin-left: 6px;">
+                                已选中 <strong id="selected-users-count" style="color: #FBBF24;">0</strong> 位缘主
+                            </span>
+                            <button id="batch-delete-btn" class="btn-action" style="width: auto; padding: 5px 14px; font-size: 12px; background: linear-gradient(135deg, #EF4444, #B91C1C); border-color: #F87171; box-shadow: 0 2px 8px rgba(239, 68, 68, 0.35); display: none;" onclick="batchDeleteSelectedUsers()">
+                                <span>🗑️</span> 批量删除所选缘主
+                            </button>
+                            <button class="btn-action" style="width: auto; padding: 5px 12px; font-size: 12px; background: rgba(239, 68, 68, 0.18); border: 1px solid rgba(239, 68, 68, 0.4); color: #FCA5A5;" onclick="resetAllUsersData()">
+                                <span>⚠️</span> 用户数据清0
+                            </button>
+                            <button class="btn-action" style="width: auto; padding: 5px 12px; font-size: 12px; background: rgba(245, 158, 11, 0.18); border: 1px solid rgba(245, 158, 11, 0.4); color: #FDE68A;" onclick="resetAllOrdersData()">
+                                <span>⚠️</span> 财务流水清0
+                            </button>
+                        </div>
+
+                        <!-- 自定义分页大小选择器 -->
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-size: 12.5px; color: var(--text-muted);">每页展示:</span>
+                            <select id="user-page-size-select" class="input-select" style="padding: 4px 8px; font-size: 12px; width: auto;" onchange="changeUserPageSize(this.value)">
+                                <option value="10">10 条/页</option>
+                                <option value="20" selected>20 条/页</option>
+                                <option value="50">50 条/页</option>
+                                <option value="100">100 条/页</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th style="width: 44px; text-align: center;">
+                                        <input type="checkbox" id="user-select-all-chk" onchange="toggleSelectAllPage(this.checked)" title="全选/取消全选当页" style="width: 16px; height: 16px; accent-color: #F59E0B; cursor: pointer;" />
+                                    </th>
+                                    <th>用户ID / 昵称 / Telegram</th>
+                                    <th>等级角色</th>
+                                    <th>求签剩余次数</th>
+                                    <th>功德积分</th>
+                                    <th>PRO 到期时间</th>
+                                    <th>操作</th>
+                                </tr>
+                            </thead>
+                            <tbody id="users-table-tbody">
+                                <tr><td colspan="7" style="text-align:center; padding: 30px; color: var(--text-muted);">正在加载缘主列表...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- 分页导航指示器与跳转 -->
+                    <div class="pagination-bar" style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; padding: 12px 4px 4px; flex-wrap: wrap; gap: 10px; border-top: 1px solid rgba(255, 255, 255, 0.08);">
+                        <div style="font-size: 12.5px; color: var(--text-muted);">
+                            第 <span id="user-current-page" style="color: #FDE68A; font-weight: 700;">1</span> / <span id="user-total-pages" style="color: #FDE68A; font-weight: 700;">1</span> 页 (共 <span id="user-total-count" style="color: #38bdf8; font-weight: 700;">0</span> 位缘主)
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <button id="user-pg-first" class="btn-action btn-secondary" style="width: auto; padding: 4px 10px; font-size: 11.5px;" onclick="goToUserPage(1)">⏮️ 首页</button>
+                            <button id="user-pg-prev" class="btn-action btn-secondary" style="width: auto; padding: 4px 10px; font-size: 11.5px;" onclick="prevUserPage()">◀️ 上一页</button>
+                            <button id="user-pg-next" class="btn-action btn-secondary" style="width: auto; padding: 4px 10px; font-size: 11.5px;" onclick="nextUserPage()">▶️ 下一页</button>
+                            <button id="user-pg-last" class="btn-action btn-secondary" style="width: auto; padding: 4px 10px; font-size: 11.5px;" onclick="goToUserLastPage()">⏭️ 尾页</button>
+                            <span style="font-size: 12px; color: var(--text-muted); margin-left: 8px;">跳转至第</span>
+                            <input type="number" id="user-jump-page" class="input-text" style="width: 54px; padding: 3px 6px; font-size: 12px; text-align: center;" min="1" />
+                            <span style="font-size: 12px; color: var(--text-muted);">页</span>
+                            <button class="btn-action btn-secondary" style="width: auto; padding: 4px 9px; font-size: 11.5px;" onclick="jumpToUserPage()">Go</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 5: 文案与按钮定制 -->
+            <div id="pane-cms" class="tab-pane">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">✍️ 前端品牌文案与按钮文本定制</div>
+                            <div class="panel-desc">实时修改前台 Mini App 的品牌标题、仪式按钮文案及底栏版权信息。</div>
+                        </div>
+                        <button class="btn-action" style="width: auto; padding: 8px 24px;" onclick="saveCmsTexts()">
+                            <span>💾</span> 保存全部文案
+                        </button>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px;">
+                        <div class="form-group">
+                            <label>主品牌标题：</label>
+                            <input type="text" id="cms-brand-title" class="input-text" />
+                        </div>
+                        <div class="form-group">
+                            <label>副标题与标语：</label>
+                            <input type="text" id="cms-subtitle" class="input-text" />
+                        </div>
+                        <div class="form-group">
+                            <label>摇签按钮文案：</label>
+                            <input type="text" id="cms-btn-draw" class="input-text" />
+                        </div>
+                        <div class="form-group">
+                            <label>掷筊按钮文案：</label>
+                            <input type="text" id="cms-btn-bwei" class="input-text" />
+                        </div>
+                        <div class="form-group">
+                            <label>解签按钮文案：</label>
+                            <input type="text" id="cms-btn-interpret" class="input-text" />
+                        </div>
+                        <div class="form-group">
+                            <label>底栏寄语与版权：</label>
+                            <input type="text" id="cms-footer-text" class="input-text" />
+                        </div>
+                    </div>
+
+                    <div style="text-align: right; margin-top: 20px;">
+                        <button class="btn-action" style="width: auto; padding: 12px 32px;" onclick="saveCmsTexts()">
+                            <span>💾</span> 保存全部文案设置
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 6: 财务与 Stars 订单流水 -->
+            <div id="pane-orders" class="tab-pane">
+                <div class="panel-card">
+                    <div class="panel-header">
+                        <div>
+                            <div class="panel-title">📊 Telegram Stars 交易与财务流水明细</div>
+                            <div class="panel-desc">记录全平台缘主通过 Telegram Stars 充值功德积分与订阅 PRO 会员的订单明细。</div>
+                        </div>
+                        <div style="display: flex; gap: 8px;">
+                            <button class="btn-action btn-secondary" style="width: auto; padding: 7px 14px; font-size: 13px;" onclick="loadOrdersData()">
+                                <span>🔄</span> 刷新流水
+                            </button>
+                            <button class="btn-action" style="width: auto; padding: 7px 14px; font-size: 13px; background: rgba(239, 68, 68, 0.2); border: 1px solid rgba(239, 68, 68, 0.4); color: #FCA5A5;" onclick="resetAllOrdersData()">
+                                <span>⚠️</span> 财务流水清0
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="table-responsive">
+                        <table class="admin-table">
+                            <thead>
+                                <tr>
+                                    <th>订单号</th>
+                                    <th>缘主ID / 昵称</th>
+                                    <th>套餐名称</th>
+                                    <th>Stars 金额</th>
+                                    <th>支付状态</th>
+                                    <th>创建 / 履约时间</th>
+                                </tr>
+                            </thead>
+                            <tbody id="orders-table-tbody">
+                                <tr><td colspan="6" style="text-align:center; padding: 30px; color: var(--text-muted);">正在加载财务流水...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+    </main>
+
+    <!-- 通用管理确认弹窗 (Custom Safe Confirm Modal, 替代移动端不兼容的 prompt) -->
+    <div id="admin-safe-confirm-modal" class="modal-overlay hidden" style="position: fixed; inset: 0; background: rgba(0,0,0,0.75); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; z-index: 12000;">
+        <div class="panel-card" style="max-width: 420px; width: 92%; background: #1E293B; border: 1.5px solid #EF4444; box-shadow: 0 12px 35px rgba(0,0,0,0.85); border-radius: 14px; padding: 22px; box-sizing: border-box;">
+            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <span style="font-size: 22px;">🚨</span>
+                <h3 id="safe-confirm-title" style="margin: 0; color: #FCA5A5; font-size: 16px; font-weight: 800;">高危操作确认</h3>
+            </div>
+            <p id="safe-confirm-desc" style="font-size: 13px; color: #CBD5E1; line-height: 1.6; margin: 0 0 12px;"></p>
+            <div style="background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 8px; margin-bottom: 12px;">
+                <span style="font-size: 11.5px; color: #94A3B8;">请在下方输入确认口令：</span>
+                <strong id="safe-confirm-expected" style="color: #FBBF24; font-family: monospace; font-size: 13.5px; display: block; margin-top: 2px;"></strong>
+            </div>
+            <input type="text" id="safe-confirm-input" class="input-text" placeholder="在此输入确认口令..." style="width: 100%; box-sizing: border-box; margin-bottom: 16px; text-transform: uppercase; font-family: monospace; font-weight: 700; letter-spacing: 1px;" />
+            <div style="display: flex; gap: 10px;">
+                <button type="button" id="safe-confirm-cancel" class="btn-action btn-secondary" style="flex: 1; margin: 0; padding: 10px; font-size: 13px;">取消</button>
+                <button type="button" id="safe-confirm-ok" class="btn-action" style="flex: 1; margin: 0; padding: 10px; font-size: 13px; background: linear-gradient(135deg, #EF4444, #DC2626); border-color: #F87171; color: #FFF; font-weight: 800;">确认执行</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 浮动通知 Toast -->
+    <div id="toast-el" class="toast-box">
+        <span id="toast-icon">✨</span>
+        <span id="toast-text">操作成功</span>
+    </div>
+
+    <!-- 脚本逻辑 -->
+    <script>
+        const API_BASE = '';
+        let currentAdminToken = localStorage.getItem('agy_admin_token') || '';
+        let globalConfig = null;
+        let globalUsers = {};
+        let globalOrders = [];
+
+        const CANONICAL_FORTUNE_TYPES = [
+            { id: 'guanyin', name: '观音灵签', icon: '🙏', defaultPro: false, aliases: ['guanyin', '观音灵签'] },
+            { id: 'guandi', name: '关帝灵签', icon: '⚔️', defaultPro: false, aliases: ['guandi', '关帝灵签'] },
+            { id: '月老', name: '月老灵签', icon: '💕', defaultPro: false, aliases: ['月老', 'yuelao', '月老灵签'] },
+            { id: '土地公', name: '土地公灵签', icon: '🏠', defaultPro: false, aliases: ['土地公', 'tudi', 'tudigong', '土地公灵签'] },
+            { id: '黄大仙', name: '黄大仙灵签', icon: '✨', defaultPro: false, aliases: ['黄大仙', 'huangdaxian', '黄大仙灵签'] },
+            { id: 'wenchang', name: '文昌签', icon: '📚', defaultPro: true, aliases: ['wenchang', '文昌', '文昌帝君签'] },
+            { id: 'caishen', name: '财神签', icon: '💰', defaultPro: true, aliases: ['caishen', '财神', '正财神签', '五路财神签'] },
+            { id: 'taisui', name: '太岁签', icon: '🐰', defaultPro: true, aliases: ['taisui', '太岁', '值年太岁签', '本命太岁签'] }
+        ];
+
+        // 页面初始化
+        window.addEventListener('DOMContentLoaded', () => {
+            initTabListeners();
+            if (currentAdminToken) {
+                verifyAndEnterDashboard();
+            } else {
+                showLoginView();
+            }
+        });
+
+        function showLoginView() {
+            document.getElementById('view-login').classList.remove('hidden');
+            document.getElementById('view-dashboard').classList.add('hidden');
+            document.getElementById('nav-logout-btn').classList.add('hidden');
+        }
+
+        function showDashboardView() {
+            document.getElementById('view-login').classList.add('hidden');
+            document.getElementById('view-dashboard').classList.remove('hidden');
+            document.getElementById('nav-logout-btn').classList.remove('hidden');
+        }
+
+        // 管理员登录
+        async function submitAdminLogin() {
+            const pwdInput = document.getElementById('login-pwd-input');
+            const errEl = document.getElementById('login-err-msg');
+            const password = (pwdInput.value || '').trim();
+            if (!password) {
+                errEl.textContent = '请输入管理员认证口令';
+                errEl.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                const data = await res.json();
+                if (data.success && data.token) {
+                    currentAdminToken = data.token;
+                    localStorage.setItem('agy_admin_token', currentAdminToken);
+                    errEl.classList.add('hidden');
+                    showToast('🎉 管理员身份验证成功！');
+                    verifyAndEnterDashboard();
+                } else {
+                    errEl.textContent = data.error || '认证口令不匹配，请核对';
+                    errEl.classList.remove('hidden');
+                }
+            } catch (e) {
+                errEl.textContent = '网络请求异常: ' + e.message;
+                errEl.classList.remove('hidden');
+            }
+        }
+
+        function adminLogout() {
+            localStorage.removeItem('agy_admin_token');
+            currentAdminToken = '';
+            showLoginView();
+            showToast('已安全退出管理后台');
+        }
+
+        // 验证 Token 并载入仪表盘
+        async function verifyAndEnterDashboard() {
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/data`, {
+                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                });
+                if (res.status === 401 || res.status === 403) {
+                    localStorage.removeItem('agy_admin_token');
+                    currentAdminToken = '';
+                    showLoginView();
+                    showToast('登录态已失效，请重新输入管理员口令', '⚠️');
+                    return;
+                }
+                const data = await res.json();
+                if (data.success) {
+                    showDashboardView();
+                    applySystemData(data);
+                    loadDbStatus();
+                    loadOrdersData();
+                } else {
+                    showLoginView();
+                }
+            } catch (e) {
+                console.error(e);
+                showToast('加载数据异常: ' + e.message, '⚠️');
+            }
+        }
+
+        // 刷新所有数据
+        async function refreshAllData() {
+            showToast('正在刷新全盘最新数据...', '🔄');
+            await verifyAndEnterDashboard();
+            showToast('全盘数据已刷新至最新！', '✅');
+        }
+
+        // 应用系统核心数据
+        function applySystemData(data) {
+            globalConfig = data.config || {};
+            globalUsers = data.users || {};
+
+            // 统计指标渲染
+            const usersList = Object.values(globalUsers);
+            const proUsersCount = usersList.filter(u => u.isPro).length;
+            const totalPoints = usersList.reduce((acc, u) => acc + (u.points || 0), 0);
+            const totalDraws = usersList.reduce((acc, u) => acc + (u.totalDraws || 0), 0);
+
+            document.getElementById('stat-total-users').textContent = usersList.length;
+            document.getElementById('stat-pro-users').textContent = proUsersCount;
+            document.getElementById('stat-total-points').textContent = totalPoints.toLocaleString();
+            document.getElementById('stat-total-draws').textContent = totalDraws.toLocaleString();
+
+            // 填充定价与规则表单
+            const sc = globalConfig.siteConfig || {};
+            document.getElementById('cfg-daily-free-times').value = sc.dailyFreeTimes ?? 3;
+            document.getElementById('cfg-pro-daily-times').value = sc.proDailyTimes ?? 20;
+            document.getElementById('cfg-points-per-draw').value = sc.pointsPerDraw ?? 10;
+            document.getElementById('cfg-initial-points').value = sc.initialUserPoints ?? 50;
+
+            const adminIds = (globalConfig.adminConfig?.adminTelegramIds || []).join(', ');
+            document.getElementById('cfg-admin-telegram-ids').value = adminIds;
+
+            // 渲染签种 PRO 权限开关
+            renderFortuneToggles(globalConfig.fortuneTypeSettings || {});
+
+            // 渲染置顶快捷 Stars 价格编辑器
+            renderQuickStarsList(globalConfig.starsPackages || []);
+
+            // 渲染全部套餐管理卡片
+            renderStarsPackagesManager(globalConfig.starsPackages || []);
+
+            // 渲染用户列表
+            renderUsersTable(usersList);
+
+            // 渲染 CMS 文案
+            const ui = globalConfig.uiTexts || {};
+            document.getElementById('cms-brand-title').value = ui.brandTitle || '🔮 AI灵签 · 东方灵应道场';
+            document.getElementById('cms-subtitle').value = ui.subtitle || '心诚则灵 · 诸神感应 · 圣笅定乾坤';
+            document.getElementById('cms-btn-draw').value = ui.drawBtnText || '摇签祈福';
+            document.getElementById('cms-btn-bwei').value = ui.bweiBtnText || '掷圣筊验签';
+            document.getElementById('cms-btn-interpret').value = ui.interpretBtnText || '恭请天机解签';
+            document.getElementById('cms-footer-text').value = ui.footerText || '传承华夏千年玄学古仪 · 祈愿缘主顺遂安康';
+        }
+
+        // 渲染八大签种 PRO 开关
+        function renderFortuneToggles(settings = {}) {
+            const container = document.getElementById('fortune-types-grid');
+            if (!container) return;
+            container.innerHTML = '';
+
+            for (const item of CANONICAL_FORTUNE_TYPES) {
+                let raw = settings[item.id];
+                if (!raw) {
+                    for (const alias of item.aliases) {
+                        if (settings[alias]) {
+                            raw = settings[alias];
+                            break;
+                        }
+                    }
+                }
+
+                let isPro = item.defaultPro;
+                if (raw) {
+                    if (typeof raw.isPro === 'boolean') isPro = raw.isPro;
+                    else if (typeof raw.proOnly === 'boolean') isPro = raw.proOnly;
+                }
+
+                const div = document.createElement('div');
+                div.className = 'toggle-item';
+                div.innerHTML = `
+                    <span style="display:flex; align-items:center; gap:6px;">
+                        <span>${item.icon}</span>
+                        <strong>${item.name}</strong>
+                    </span>
+                    <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+                        <input type="checkbox" id="toggle-pro-${item.id}" ${isPro ? 'checked' : ''} style="width:16px; height:16px; accent-color: #F59E0B;" />
+                        <span style="font-size:12px; color:#fbbf24; font-weight:600;">PRO专属</span>
+                    </label>
+                `;
+                container.appendChild(div);
+            }
+        }
+
+        // 渲染快捷 Stars 价格编辑器
+        function renderQuickStarsList(pkgs) {
+            const container = document.getElementById('quick-stars-list');
+            container.innerHTML = '';
+            if (!pkgs || pkgs.length === 0) {
+                container.innerHTML = '<p style="color:var(--text-muted); font-size:12px;">暂无套餐数据</p>';
+                return;
+            }
+
+            pkgs.forEach((pkg, idx) => {
+                const isPro = pkg.type === 'pro' || (pkg.id && pkg.id.includes('pro'));
+                const title = pkg.title || pkg.name || (isPro ? 'PRO 尊享会员' : '功德积分充值');
+                const price = pkg.starsAmount ?? pkg.stars ?? 1;
+                const value = isPro ? (pkg.days ?? pkg.durationDays ?? 30) : (pkg.points ?? 100);
+
+                const card = document.createElement('div');
+                card.style.cssText = 'background: rgba(15, 23, 42, 0.75); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px;';
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <strong style="font-size:13px; color:#fff;">${title}</strong>
+                        <span style="font-size:11px; padding:2px 6px; border-radius:4px; ${isPro ? 'background:rgba(245,158,11,0.2); color:#fbbf24;' : 'background:rgba(16,185,129,0.2); color:#34d399;'}">
+                            ${isPro ? 'PRO订阅' : '功德积分'}
+                        </span>
+                    </div>
+                    <div style="display:flex; gap:8px;">
+                        <div style="flex:1;">
+                            <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">价格 (⭐ Stars):</label>
+                            <input type="number" id="quick-price-${idx}" class="input-text" style="padding:6px 10px; font-size:13px; font-weight:700; color:#FDE68A;" value="${price}" min="1" />
+                        </div>
+                        <div style="flex:1;">
+                            <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">${isPro ? '获得天数 (天)' : '功德点数 (点)'}:</label>
+                            <input type="number" id="quick-val-${idx}" class="input-text" style="padding:6px 10px; font-size:13px; font-weight:700; color:#34D399;" value="${value}" min="1" />
+                        </div>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        // 保存定价与规则
+        async function savePricingAndRules() {
+            showToast('正在保存价格与规则设置...', '💾');
+            const dailyFreeTimes = parseInt(document.getElementById('cfg-daily-free-times').value) || 3;
+            const proDailyTimes = parseInt(document.getElementById('cfg-pro-daily-times').value) || 20;
+            const pointsPerDraw = parseInt(document.getElementById('cfg-points-per-draw').value) || 10;
+            const initialUserPoints = parseInt(document.getElementById('cfg-initial-points').value) || 50;
+
+            const adminIdsStr = document.getElementById('cfg-admin-telegram-ids').value || '';
+            const adminTelegramIds = adminIdsStr.split(',').map(s => s.trim()).filter(Boolean);
+
+            // 签种 PRO 权限（同时保存规范键与别名键，确保全端实时双向同步）
+            const fortuneTypeSettings = {};
+            for (const item of CANONICAL_FORTUNE_TYPES) {
+                const el = document.getElementById(`toggle-pro-${item.id}`);
+                const isChecked = el ? el.checked : item.defaultPro;
+                const entry = {
+                    id: item.id,
+                    name: item.name,
+                    icon: item.icon,
+                    isPro: isChecked,
+                    proOnly: isChecked
+                };
+                fortuneTypeSettings[item.id] = entry;
+                for (const alias of item.aliases) {
+                    fortuneTypeSettings[alias] = entry;
+                }
+            }
+
+            // 同步快捷修改的价格到套餐列表
+            const currentPkgs = globalConfig.starsPackages || [];
+            currentPkgs.forEach((pkg, idx) => {
+                const pEl = document.getElementById(`quick-price-${idx}`);
+                const vEl = document.getElementById(`quick-val-${idx}`);
+                if (pEl) pkg.starsAmount = parseInt(pEl.value) || pkg.starsAmount;
+                if (vEl) {
+                    const isPro = pkg.type === 'pro' || (pkg.id && pkg.id.includes('pro'));
+                    if (isPro) pkg.days = parseInt(vEl.value) || pkg.days;
+                    else pkg.points = parseInt(vEl.value) || pkg.points;
+                }
+            });
+
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/config/update`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({
+                        siteConfig: { dailyFreeTimes, proDailyTimes, pointsPerDraw, initialUserPoints },
+                        adminConfig: { ...(globalConfig.adminConfig || {}), adminTelegramIds },
+                        fortuneTypeSettings,
+                        starsPackages: currentPkgs
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    globalConfig = data.config;
+                    showToast('🎉 定价与规则已成功保存并实时生效！');
+                    renderQuickStarsList(globalConfig.starsPackages);
+                    renderStarsPackagesManager(globalConfig.starsPackages);
+                } else {
+                    showToast('保存失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('网络异常: ' + e.message, '❌');
+            }
+        }
+
+        // 渲染全部套餐管理卡片
+        function renderStarsPackagesManager(pkgs) {
+            const container = document.getElementById('stars-packages-container');
+            container.innerHTML = '';
+            if (!pkgs || pkgs.length === 0) {
+                container.innerHTML = '<p style="color:var(--text-muted); padding:20px;">暂无套餐，点击上方“新增自定义套餐”添加。</p>';
+                return;
+            }
+
+            pkgs.forEach((pkg, idx) => {
+                const card = document.createElement('div');
+                card.className = `package-card ${pkg.highlight ? 'highlight' : ''}`;
+                const isPro = pkg.type === 'pro' || (pkg.id && pkg.id.includes('pro'));
+                const title = pkg.title || pkg.name || '';
+                const price = pkg.starsAmount ?? pkg.stars ?? 1;
+                const days = pkg.days ?? pkg.durationDays ?? 30;
+                const points = pkg.points ?? 100;
+                
+                card.innerHTML = `
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+                        <span style="font-size:12px; color:var(--text-dim); font-family:monospace;">#${idx + 1} ID: ${pkg.id}</span>
+                        <button class="btn-logout" style="padding:2px 8px; font-size:11px;" onclick="deleteStarsPackage(${idx})">删除</button>
+                    </div>
+
+                    <div class="pkg-field-row">
+                        <label>套餐标题:</label>
+                        <input type="text" id="pkg-title-${idx}" class="input-text" style="padding:6px 10px; font-size:13px;" value="${title}" placeholder="例如: 30天 PRO 尊享会员" />
+                    </div>
+
+                    <div class="pkg-field-row">
+                        <label>套餐类型:</label>
+                        <select id="pkg-type-${idx}" class="input-select" style="padding:6px 10px; font-size:13px;" onchange="onPackageTypeChange(${idx})">
+                            <option value="points" ${!isPro ? 'selected' : ''}>功德积分 (Points)</option>
+                            <option value="pro" ${isPro ? 'selected' : ''}>PRO 会员订阅 (PRO)</option>
+                        </select>
+                    </div>
+
+                    <div class="pkg-field-row">
+                        <label>Stars 价格:</label>
+                        <div style="display:flex; align-items:center; gap:6px; flex:1;">
+                            <span style="color:#FDE68A; font-size:14px;">⭐</span>
+                            <input type="number" id="pkg-price-${idx}" class="input-text" style="padding:6px 10px; font-size:13px; font-weight:700; color:#FDE68A;" value="${price}" min="1" />
+                        </div>
+                    </div>
+
+                    <div class="pkg-field-row" id="pkg-row-days-${idx}" style="${!isPro ? 'display:none;' : ''}">
+                        <label>尊享天数:</label>
+                        <input type="number" id="pkg-days-${idx}" class="input-text" style="padding:6px 10px; font-size:13px; color:#34D399;" value="${days}" min="1" />
+                    </div>
+
+                    <div class="pkg-field-row" id="pkg-row-points-${idx}" style="${isPro ? 'display:none;' : ''}">
+                        <label>功德点数:</label>
+                        <input type="number" id="pkg-points-${idx}" class="input-text" style="padding:6px 10px; font-size:13px; color:#34D399;" value="${points}" min="1" />
+                    </div>
+
+                    <div class="pkg-field-row">
+                        <label>角标文字:</label>
+                        <input type="text" id="pkg-badge-${idx}" class="input-text" style="padding:6px 10px; font-size:13px;" value="${pkg.badge || ''}" placeholder="例如: 限时特惠 / 最受欢迎" />
+                    </div>
+
+                    <div style="display:flex; align-items:center; gap:8px; margin-top:10px;">
+                        <input type="checkbox" id="pkg-hl-${idx}" ${pkg.highlight ? 'checked' : ''} style="width:16px; height:16px; accent-color:#F59E0B;" />
+                        <label for="pkg-hl-${idx}" style="font-size:12.5px; color:#cbd5e1; cursor:pointer;">首页高光推荐样式 (Highlight)</label>
+                    </div>
+                `;
+                container.appendChild(card);
+            });
+        }
+
+        function onPackageTypeChange(idx) {
+            const type = document.getElementById(`pkg-type-${idx}`).value;
+            const daysRow = document.getElementById(`pkg-row-days-${idx}`);
+            const pointsRow = document.getElementById(`pkg-row-points-${idx}`);
+            if (type === 'pro') {
+                daysRow.style.display = 'flex';
+                pointsRow.style.display = 'none';
+            } else {
+                daysRow.style.display = 'none';
+                pointsRow.style.display = 'flex';
+            }
+        }
+
+        // 新增套餐
+        function addNewStarsPackage() {
+            if (!globalConfig.starsPackages) globalConfig.starsPackages = [];
+            const newId = `pkg_custom_${Date.now().toString(36)}`;
+            globalConfig.starsPackages.push({
+                id: newId,
+                title: '500 功德积分',
+                type: 'points',
+                starsAmount: 25,
+                points: 500,
+                badge: '超值推荐',
+                highlight: false
+            });
+            renderStarsPackagesManager(globalConfig.starsPackages);
+            renderQuickStarsList(globalConfig.starsPackages);
+            showToast('已添加新套餐，请完善数值后点击保存！', '➕');
+        }
+
+        // 删除套餐
+        function deleteStarsPackage(idx) {
+            if (!confirm('确定要删除此套餐吗？删除后前台将不再显示。')) return;
+            globalConfig.starsPackages.splice(idx, 1);
+            renderStarsPackagesManager(globalConfig.starsPackages);
+            renderQuickStarsList(globalConfig.starsPackages);
+            showToast('已移除该套餐，点击保存后生效。', '🗑️');
+        }
+
+        // 保存全部套餐
+        async function saveAllStarsPackages() {
+            showToast('正在保存套餐配置...', '💾');
+            const pkgs = globalConfig.starsPackages || [];
+            pkgs.forEach((pkg, idx) => {
+                const titleEl = document.getElementById(`pkg-title-${idx}`);
+                const typeEl = document.getElementById(`pkg-type-${idx}`);
+                const priceEl = document.getElementById(`pkg-price-${idx}`);
+                const daysEl = document.getElementById(`pkg-days-${idx}`);
+                const pointsEl = document.getElementById(`pkg-points-${idx}`);
+                const badgeEl = document.getElementById(`pkg-badge-${idx}`);
+                const hlEl = document.getElementById(`pkg-hl-${idx}`);
+
+                const title = titleEl ? titleEl.value.trim() : (pkg.title || pkg.name || '');
+                const starsAmount = priceEl ? (parseInt(priceEl.value) || 1) : (pkg.starsAmount || pkg.stars || 1);
+                const days = daysEl ? (parseInt(daysEl.value) || 30) : (pkg.days || pkg.durationDays || 30);
+                const points = pointsEl ? (parseInt(pointsEl.value) || 100) : (pkg.points || 100);
+
+                pkg.title = title;
+                pkg.name = title;
+                if (typeEl) pkg.type = typeEl.value;
+                pkg.starsAmount = starsAmount;
+                pkg.stars = starsAmount;
+                pkg.days = days;
+                pkg.durationDays = days;
+                pkg.points = points;
+                if (badgeEl) pkg.badge = badgeEl.value.trim();
+                if (hlEl) pkg.highlight = hlEl.checked;
+            });
+
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/config/update`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({ starsPackages: pkgs })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    globalConfig = data.config;
+                    showToast('🎉 全部套餐设置已保存并同步至前台！');
+                    renderStarsPackagesManager(globalConfig.starsPackages);
+                    renderQuickStarsList(globalConfig.starsPackages);
+                } else {
+                    showToast('保存失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('网络请求异常: ' + e.message, '❌');
+            }
+        }
+
+        // 缘主档案与权限管理 (支持批量管理与自定义分页)
+        let userSelectedIds = new Set();
+        let userPageSize = 20;
+        let userCurrentPage = 1;
+        let userFilteredList = [];
+
+        async function loadUsersData() {
+            showToast('正在刷新缘主档案数据...', '🔄');
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/data`, {
+                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                });
+                const data = await res.json();
+                if (data.success && data.users) {
+                    globalUsers = data.users;
+                    filterUsersList();
+                    showToast('缘主档案已刷新至最新！', '✅');
+                }
+            } catch (e) {
+                showToast('刷新失败: ' + e.message, '❌');
+            }
+        }
+
+        function onUserSearchInput() {
+            userCurrentPage = 1;
+            filterUsersList();
+        }
+
+        function filterUsersList() {
+            const kw = (document.getElementById('user-search-keyword')?.value || '').toLowerCase().trim();
+            const allUsers = Object.values(globalUsers);
+            if (!kw) {
+                userFilteredList = allUsers;
+            } else {
+                userFilteredList = allUsers.filter(u => 
+                    (u.id && String(u.id).toLowerCase().includes(kw)) ||
+                    (u.nickname && String(u.nickname).toLowerCase().includes(kw)) ||
+                    (u.username && String(u.username).toLowerCase().includes(kw))
+                );
+            }
+            const countBadge = document.getElementById('btn-total-filter-count');
+            if (countBadge) countBadge.textContent = userFilteredList.length;
+            renderUsersTable();
+        }
+
+        function changeUserPageSize(val) {
+            userPageSize = parseInt(val, 10) || 20;
+            userCurrentPage = 1;
+            renderUsersTable();
+        }
+
+        function goToUserPage(p) {
+            const totalPages = Math.max(1, Math.ceil(userFilteredList.length / userPageSize));
+            userCurrentPage = Math.min(Math.max(1, p), totalPages);
+            renderUsersTable();
+        }
+
+        function prevUserPage() {
+            if (userCurrentPage > 1) {
+                userCurrentPage--;
+                renderUsersTable();
+            }
+        }
+
+        function nextUserPage() {
+            const totalPages = Math.max(1, Math.ceil(userFilteredList.length / userPageSize));
+            if (userCurrentPage < totalPages) {
+                userCurrentPage++;
+                renderUsersTable();
+            }
+        }
+
+        function goToUserLastPage() {
+            const totalPages = Math.max(1, Math.ceil(userFilteredList.length / userPageSize));
+            userCurrentPage = totalPages;
+            renderUsersTable();
+        }
+
+        function jumpToUserPage() {
+            const input = document.getElementById('user-jump-page');
+            const p = parseInt(input?.value, 10);
+            if (p) goToUserPage(p);
+        }
+
+        function selectAllUsersOnPage() {
+            const total = userFilteredList.length;
+            const start = (userCurrentPage - 1) * userPageSize;
+            const pageItems = userFilteredList.slice(start, start + userPageSize);
+            pageItems.forEach(u => userSelectedIds.add(String(u.id)));
+            updateSelectionUI();
+        }
+
+        function selectAllFilteredUsers() {
+            userFilteredList.forEach(u => userSelectedIds.add(String(u.id)));
+            updateSelectionUI();
+            showToast(`已全选当前筛选出的 ${userFilteredList.length} 位缘主`, '☑️');
+        }
+
+        function deselectAllUsers() {
+            userSelectedIds.clear();
+            updateSelectionUI();
+        }
+
+        function toggleSelectAllPage(checked) {
+            const start = (userCurrentPage - 1) * userPageSize;
+            const pageItems = userFilteredList.slice(start, start + userPageSize);
+            pageItems.forEach(u => {
+                if (checked) userSelectedIds.add(String(u.id));
+                else userSelectedIds.delete(String(u.id));
+            });
+            updateSelectionUI();
+        }
+
+        function toggleUserSelection(uid, checked) {
+            if (checked) userSelectedIds.add(String(uid));
+            else userSelectedIds.delete(String(uid));
+            updateSelectionUI();
+        }
+
+        function updateSelectionUI() {
+            const count = userSelectedIds.size;
+            const countEl = document.getElementById('selected-users-count');
+            if (countEl) countEl.textContent = count;
+
+            const batchDelBtn = document.getElementById('batch-delete-btn');
+            if (batchDelBtn) {
+                batchDelBtn.style.display = count > 0 ? 'inline-flex' : 'none';
+            }
+
+            // 更新当页全选勾选框状态
+            const start = (userCurrentPage - 1) * userPageSize;
+            const pageItems = userFilteredList.slice(start, start + userPageSize);
+            const selectAllChk = document.getElementById('user-select-all-chk');
+            if (selectAllChk) {
+                if (pageItems.length > 0 && pageItems.every(u => userSelectedIds.has(String(u.id)))) {
+                    selectAllChk.checked = true;
+                } else {
+                    selectAllChk.checked = false;
+                }
+            }
+
+            // 同步当页每一行的 checkbox
+            document.querySelectorAll('.user-row-chk').forEach(chk => {
+                const uid = chk.dataset.uid;
+                chk.checked = userSelectedIds.has(String(uid));
+            });
+        }
+
+        // 渲染缘主列表表格 (支持分页与多选)
+        function renderUsersTable(customList) {
+            if (customList && Array.isArray(customList)) {
+                userFilteredList = customList;
+            } else if (!userFilteredList || userFilteredList.length === 0) {
+                userFilteredList = Object.values(globalUsers || {});
+            }
+
+            const totalCount = userFilteredList.length;
+            const totalPages = Math.max(1, Math.ceil(totalCount / userPageSize));
+            if (userCurrentPage > totalPages) userCurrentPage = totalPages;
+            if (userCurrentPage < 1) userCurrentPage = 1;
+
+            // 更新分页信息展示
+            const curPageEl = document.getElementById('user-current-page');
+            const totPageEl = document.getElementById('user-total-pages');
+            const totCountEl = document.getElementById('user-total-count');
+            const jumpInput = document.getElementById('user-jump-page');
+            const countBadge = document.getElementById('btn-total-filter-count');
+
+            if (curPageEl) curPageEl.textContent = userCurrentPage;
+            if (totPageEl) totPageEl.textContent = totalPages;
+            if (totCountEl) totCountEl.textContent = totalCount;
+            if (jumpInput) jumpInput.placeholder = userCurrentPage;
+            if (countBadge) countBadge.textContent = totalCount;
+
+            const prevBtn = document.getElementById('user-pg-prev');
+            const nextBtn = document.getElementById('user-pg-next');
+            const firstBtn = document.getElementById('user-pg-first');
+            const lastBtn = document.getElementById('user-pg-last');
+
+            if (prevBtn) prevBtn.disabled = (userCurrentPage <= 1);
+            if (firstBtn) firstBtn.disabled = (userCurrentPage <= 1);
+            if (nextBtn) nextBtn.disabled = (userCurrentPage >= totalPages);
+            if (lastBtn) lastBtn.disabled = (userCurrentPage >= totalPages);
+
+            const tbody = document.getElementById('users-table-tbody');
+            tbody.innerHTML = '';
+            if (totalCount === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding: 30px; color: var(--text-muted);">暂无匹配的缘主数据</td></tr>';
+                updateSelectionUI();
+                return;
+            }
+
+            const start = (userCurrentPage - 1) * userPageSize;
+            const pageItems = userFilteredList.slice(start, start + userPageSize);
+
+            pageItems.forEach(user => {
+                const tr = document.createElement('tr');
+                const role = user.role || 'user';
+                const isPro = !!user.isPro;
+                const uid = String(user.id);
+                const isChecked = userSelectedIds.has(uid);
+
+                tr.innerHTML = `
+                    <td style="text-align: center;">
+                        <input type="checkbox" class="user-row-chk" data-uid="${uid}" ${isChecked ? 'checked' : ''} onchange="toggleUserSelection('${uid}', this.checked)" style="width: 16px; height: 16px; accent-color: #F59E0B; cursor: pointer;" />
+                    </td>
+                    <td>
+                        <div style="font-weight:700; color:#fff;">${user.nickname || user.username || '匿名缘主'}</div>
+                        <div style="font-size:11.5px; color:var(--text-muted); font-family:monospace;">ID: ${uid}</div>
+                        ${user.username ? `<div style="font-size:11.5px; color:#38bdf8;">@${user.username}</div>` : ''}
+                    </td>
+                    <td>
+                        <select id="user-role-${uid}" class="input-select" style="padding:4px 8px; font-size:12px; width:auto;">
+                            <option value="user" ${role === 'user' ? 'selected' : ''}>普通缘主</option>
+                            <option value="pro" ${role === 'pro' ? 'selected' : ''}>PRO 尊客</option>
+                            <option value="admin" ${role === 'admin' ? 'selected' : ''}>系统管理员</option>
+                        </select>
+                    </td>
+                    <td>
+                        <input type="number" id="user-times-${uid}" class="input-text" style="padding:5px 8px; width:80px; font-size:13px; font-weight:700;" value="${user.times ?? 3}" min="0" />
+                    </td>
+                    <td>
+                        <input type="number" id="user-points-${uid}" class="input-text" style="padding:5px 8px; width:90px; font-size:13px; font-weight:700; color:#34D399;" value="${user.points ?? 50}" min="0" />
+                    </td>
+                    <td>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <input type="checkbox" id="user-ispro-${uid}" ${isPro ? 'checked' : ''} style="width:15px; height:15px; accent-color:#F59E0B;" />
+                            <span style="font-size:12px; color:${isPro ? '#FBBF24' : 'var(--text-dim)'};">${isPro ? 'PRO生效中' : '未开通'}</span>
+                        </div>
+                        ${user.proExpireAt ? `<div style="font-size:11px; color:var(--text-dim); margin-top:3px;">至: ${user.proExpireAt.slice(0, 10)}</div>` : ''}
+                    </td>
+                    <td>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <button class="btn-action" style="width:auto; padding:5px 12px; font-size:12px;" onclick="saveSingleUser('${uid}')">
+                                💾 保存
+                            </button>
+                            <button class="btn-action btn-danger" style="width:auto; padding:5px 10px; font-size:12px; background: rgba(239,68,68,0.2); border: 1px solid rgba(239,68,68,0.4); color: #FCA5A5;" onclick="deleteSingleUser('${uid}')" title="删除该缘主档案">
+                                🗑️ 删除
+                            </button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            updateSelectionUI();
+        }
+
+        // 保存单个用户修改
+        async function saveSingleUser(userId) {
+            const role = document.getElementById(`user-role-${userId}`).value;
+            const times = parseInt(document.getElementById(`user-times-${userId}`).value) || 0;
+            const points = parseInt(document.getElementById(`user-points-${userId}`).value) || 0;
+            const isPro = document.getElementById(`user-ispro-${userId}`).checked;
+
+            showToast(`正在保存缘主 ${userId}...`, '💾');
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/user/update`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({
+                        userId,
+                        updates: { role, times, points, isPro }
+                    })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(`缘主 ${userId} 权限档案已更新！`, '✅');
+                    if (globalUsers[userId]) {
+                        globalUsers[userId] = { ...globalUsers[userId], role, times, points, isPro };
+                    }
+                } else {
+                    showToast('保存失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('网络请求异常: ' + e.message, '❌');
+            }
+        }
+
+        // 单个删除缘主档案
+        async function deleteSingleUser(userId) {
+            const user = globalUsers[userId];
+            const name = user?.nickname || user?.username || userId;
+            if (!confirm(`⚠️ 确定要删除缘主【${name}】(${userId}) 吗？\n删除后该缘主所有记录将被清空，此操作不可逆！`)) {
+                return;
+            }
+
+            showToast(`正在删除缘主 ${userId}...`, '🗑️');
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/user/delete`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({ userId })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    delete globalUsers[userId];
+                    userSelectedIds.delete(String(userId));
+                    filterUsersList();
+                    showToast(data.message || `缘主 ${userId} 已成功删除！`, '✅');
+                } else {
+                    showToast('删除失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('删除请求异常: ' + e.message, '❌');
+            }
+        }
+
+        // 批量删除所选缘主
+        async function batchDeleteSelectedUsers() {
+            const count = userSelectedIds.size;
+            if (count === 0) {
+                showToast('请先勾选需要删除的缘主！', '⚠️');
+                return;
+            }
+
+            if (!confirm(`🚨 危险操作确认：\n确定要批量删除已选中的 ${count} 位缘主档案吗？\n\n注意：此操作不可撤销！系统管理员账号将被自动保护跳过。`)) {
+                return;
+            }
+
+            const userIds = Array.from(userSelectedIds);
+            showToast(`正在批量删除 ${count} 位缘主...`, '⏳');
+
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/users/batch-delete`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({ userIds })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    if (Array.isArray(data.deletedIds)) {
+                        data.deletedIds.forEach(id => {
+                            delete globalUsers[id];
+                            userSelectedIds.delete(String(id));
+                        });
+                    }
+                    filterUsersList();
+                    showToast(data.message || `成功批量删除 ${data.deletedCount} 位缘主！`, '🎉');
+                } else {
+                    showToast('批量删除失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('批量删除异常: ' + e.message, '❌');
+            }
+        }
+
+        // 安全确认弹窗 Promise 工具函数 (网页管理员控制台)
+        function showAdminSafeConfirmDialog({ title, desc, expected }) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('admin-safe-confirm-modal');
+                const titleEl = document.getElementById('safe-confirm-title');
+                const descEl = document.getElementById('safe-confirm-desc');
+                const expectedEl = document.getElementById('safe-confirm-expected');
+                const inputEl = document.getElementById('safe-confirm-input');
+                const cancelBtn = document.getElementById('safe-confirm-cancel');
+                const okBtn = document.getElementById('safe-confirm-ok');
+
+                if (!modal || !inputEl || !cancelBtn || !okBtn) {
+                    const res = window.prompt(`${title}\n${desc}\n请输入: ${expected}`);
+                    return resolve(res === expected);
+                }
+
+                if (titleEl) titleEl.textContent = title || '高危操作确认';
+                if (descEl) descEl.textContent = desc || '';
+                if (expectedEl) expectedEl.textContent = expected;
+                inputEl.value = '';
+
+                modal.classList.remove('hidden');
+                modal.style.display = 'flex';
+                setTimeout(() => inputEl.focus(), 100);
+
+                const cleanup = () => {
+                    modal.classList.add('hidden');
+                    modal.style.display = 'none';
+                    cancelBtn.onclick = null;
+                    okBtn.onclick = null;
+                };
+
+                cancelBtn.onclick = () => {
+                    cleanup();
+                    resolve(false);
+                };
+
+                okBtn.onclick = () => {
+                    const val = inputEl.value.trim().toUpperCase();
+                    if (val !== expected) {
+                        showToast(`口令输入错误！请输入【${expected}】`, '⚠️');
+                        inputEl.focus();
+                        return;
+                    }
+                    cleanup();
+                    resolve(true);
+                };
+            });
+        }
+
+        // 清0全部用户数据 (安全保留管理员账号)
+        async function resetAllUsersData() {
+            const total = Object.keys(globalUsers || {}).length;
+            const confirmed = await showAdminSafeConfirmDialog({
+                title: '⚠️ 用户数据清0确认',
+                desc: `您确定要清空全部缘主档案数据吗？当前系统共有 ${total} 位缘主。\n\n系统将自动保护并保留管理员与白名单账号，普通缘主数据将全部永久移除！`,
+                expected: 'CLEAR_USERS'
+            });
+
+            if (!confirmed) return;
+
+            showToast('正在清0用户档案数据...', '⏳');
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/users/reset`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({ confirmText: 'CLEAR_USERS' })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    globalUsers = data.remainingUsers || {};
+                    userSelectedIds.clear();
+                    userCurrentPage = 1;
+                    filterUsersList();
+                    loadAdminOverview();
+                    showToast(data.message || '用户档案数据已成功清0！', '🎉');
+                } else {
+                    showToast('清0失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('用户清0异常: ' + e.message, '❌');
+            }
+        }
+
+        // 清0全部财务流水与订单明细
+        async function resetAllOrdersData() {
+            const confirmed = await showAdminSafeConfirmDialog({
+                title: '⚠️ 财务流水清0确认',
+                desc: '您确定要清空全部 Telegram Stars 订单流水与财务统计吗？\n清空后财务数据、总流水、今日进账均将重置归0，此操作不可撤销！',
+                expected: 'CLEAR_ORDERS'
+            });
+
+            if (!confirmed) return;
+
+            showToast('正在清0财务流水...', '⏳');
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/orders/reset`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({ confirmText: 'CLEAR_ORDERS' })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    globalOrders = [];
+                    loadOrdersData();
+                    loadAdminOverview();
+                    showToast(data.message || '财务流水已成功清0！', '🎉');
+                } else {
+                    showToast('清0失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('财务流水清0异常: ' + e.message, '❌');
+            }
+        }
+
+        // 保存 CMS 文案
+        async function saveCmsTexts() {
+            showToast('正在保存前端文案...', '✍️');
+            const uiTexts = {
+                brandTitle: document.getElementById('cms-brand-title').value.trim(),
+                subtitle: document.getElementById('cms-subtitle').value.trim(),
+                drawBtnText: document.getElementById('cms-btn-draw').value.trim(),
+                bweiBtnText: document.getElementById('cms-btn-bwei').value.trim(),
+                interpretBtnText: document.getElementById('cms-btn-interpret').value.trim(),
+                footerText: document.getElementById('cms-footer-text').value.trim()
+            };
+
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/config/update`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({ uiTexts })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    globalConfig = data.config;
+                    showToast('🎉 前台文案设置已更新并在双端生效！');
+                } else {
+                    showToast('保存失败: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('网络异常: ' + e.message, '❌');
+            }
+        }
+
+        // 加载订单流水数据
+        async function loadOrdersData() {
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/orders`, {
+                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    globalOrders = data.orders || [];
+                    const stats = data.stats || {};
+                    document.getElementById('stat-total-stars').textContent = (stats.totalStars || 0) + ' ⭐';
+                    document.getElementById('stat-today-stars').textContent = `今日成交: ${stats.todayStars || 0} ⭐ (${stats.todayCount || 0}笔)`;
+
+                    const tbody = document.getElementById('orders-table-tbody');
+                    tbody.innerHTML = '';
+                    if (globalOrders.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 30px; color: var(--text-muted);">暂无 Stars 订单流水</td></tr>';
+                        return;
+                    }
+                    globalOrders.forEach(o => {
+                        const tr = document.createElement('tr');
+                        const isPaid = o.status === 'PAID';
+                        tr.innerHTML = `
+                            <td style="font-family:monospace; color:#cbd5e1; font-size:12px;">${o.orderId || '-'}</td>
+                            <td>
+                                <div>${o.userName || o.userId || '尊客'}</div>
+                                <div style="font-size:11px; color:var(--text-dim); font-family:monospace;">${o.userId || ''}</div>
+                            </td>
+                            <td>${o.packageTitle || o.packageId || '-'}</td>
+                            <td style="font-weight:700; color:#FDE68A;">${o.starsAmount || 0} ⭐</td>
+                            <td>
+                                <span class="badge-pill ${isPaid ? 'badge-render' : 'badge-local'}" style="font-size:11px;">
+                                    ${isPaid ? 'PAID 履约成功' : (o.status || 'PENDING')}
+                                </span>
+                            </td>
+                            <td style="font-size:12px; color:var(--text-muted);">
+                                ${o.paidAt ? new Date(o.paidAt).toLocaleString('zh-CN') : (o.createdAt ? new Date(o.createdAt).toLocaleString('zh-CN') : '-')}
+                            </td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                }
+            } catch (e) {
+                console.warn('获取订单流水异常:', e);
+            }
+        }
+
+        // 加载数据库状态
+        async function loadDbStatus() {
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/db/status`, {
+                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                });
+                const data = await res.json();
+                if (data.success && data.status) {
+                    const st = data.status;
+                    const navBadge = document.getElementById('nav-db-badge');
+                    const navText = document.getElementById('nav-db-text');
+                    const engineName = document.getElementById('db-engine-name');
+                    const maskedUrl = document.getElementById('db-masked-url');
+                    const statusPill = document.getElementById('db-status-pill');
+                    const errAlert = document.getElementById('db-error-alert');
+
+                    if (st.connected) {
+                        navBadge.className = 'badge-pill ' + (st.type === 'neon' ? 'badge-neon' : 'badge-render');
+                        navText.textContent = st.type === 'neon' ? 'Neon DB 已连' : 'PostgreSQL 已连';
+                        engineName.textContent = st.type === 'neon' ? 'Neon Serverless PostgreSQL (云端持久化)' : `${st.type} (云端持久化)`;
+                        statusPill.className = 'badge-pill badge-render';
+                        statusPill.textContent = '● 已连接 (正常同步)';
+                        maskedUrl.textContent = st.maskedUrl || 'DATABASE_URL 已配置';
+                        errAlert.classList.add('hidden');
+                    } else {
+                        navBadge.className = 'badge-pill badge-local';
+                        navText.textContent = '本地持久化模式';
+                        engineName.textContent = '本地 JSON 文件存储 (data/*.json)';
+                        statusPill.className = 'badge-pill badge-local';
+                        statusPill.textContent = '● 本地存储模式';
+                        maskedUrl.textContent = st.maskedUrl || '未配置有效 DATABASE_URL';
+                        if (st.lastError) {
+                            errAlert.textContent = '数据库连接提示: ' + st.lastError;
+                            errAlert.classList.remove('hidden');
+                        } else {
+                            errAlert.classList.add('hidden');
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('获取数据库状态失败:', e);
+            }
+        }
+
+        // 热连接外部数据库
+        async function connectExternalDb() {
+            const urlInput = document.getElementById('cfg-database-url');
+            const databaseUrl = (urlInput.value || '').trim();
+            if (!databaseUrl) {
+                showToast('请在输入框中填入有效的 DATABASE_URL 连接串', '⚠️');
+                return;
+            }
+            showToast('正在尝试连接外部数据库并自动建表迁移...', '⚡');
+
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/db/connect`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${currentAdminToken}`
+                    },
+                    body: JSON.stringify({ databaseUrl })
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast(data.message || '外部数据库连接成功！', '🎉');
+                    urlInput.value = '';
+                    loadDbStatus();
+                } else {
+                    showToast('连接失败: ' + data.error, '❌');
+                    loadDbStatus();
+                }
+            } catch (e) {
+                showToast('连接异常: ' + e.message, '❌');
+            }
+        }
+
+        // 立即触发全量双向同步
+        async function triggerFullSync() {
+            showToast('正在执行双端全量即时同步...', '🔄');
+            try {
+                const res = await fetch(`${API_BASE}/api/admin/db/sync`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                });
+                const data = await res.json();
+                if (data.success) {
+                    showToast('🎉 Telegram 端与网页端数据双向全量同步成功！');
+                    await verifyAndEnterDashboard();
+                } else {
+                    showToast('同步异常: ' + data.error, '❌');
+                }
+            } catch (e) {
+                showToast('网络请求异常: ' + e.message, '❌');
+            }
+        }
+
+        // 选项卡切换监听
+        function initTabListeners() {
+            const tabBtns = document.querySelectorAll('.tab-btn');
+            tabBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    tabBtns.forEach(b => b.classList.remove('active'));
+                    document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+
+                    btn.classList.add('active');
+                    const targetId = btn.getAttribute('data-target');
+                    const pane = document.getElementById(targetId);
+                    if (pane) pane.classList.add('active');
+                });
+            });
+        }
+
+        // 浮动 Toast 提示
+        let toastTimer = null;
+        function showToast(msg, icon = '✨') {
+            const toast = document.getElementById('toast-el');
+            document.getElementById('toast-icon').textContent = icon;
+            document.getElementById('toast-text').textContent = msg;
+            toast.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3200);
+        }
+    </script>
+</body>
+</html>
