@@ -1,5 +1,5 @@
 /**
- * 🔮 AI灵签 数据库持久化层 (Database Persistence Layer)
+ * ☯️ 东方玄学 数据库持久化层 (Database Persistence Layer)
  * 支持 Render PostgreSQL、Neon、Supabase 等外部数据库，并无缝向下兼容本地 JSON 文件存储。
  * 具备自动建表、初次数据迁移、断网平滑降级与双端实时同步机制。
  */
@@ -130,12 +130,12 @@ async function initDatabase(customUrl = null) {
                     console.log('[DB] 初始配置已成功同步迁移至外部数据库');
                 }
             } else {
-                // 历史遗留品牌名自动无损迁移：将数据库中所有「AI好签」平滑变更为「AI灵签」
+                // 历史遗留品牌名自动无损迁移：将数据库中所有「AI好签」/「AI灵签」平滑变更为「东方玄学」
                 try {
                     await client.query(`
                         UPDATE app_config 
-                        SET data = regexp_replace(data::text, 'AI好签', 'AI灵签', 'g')::jsonb, updated_at = NOW() 
-                        WHERE key = 'site_config' AND data::text LIKE '%AI好签%'
+                        SET data = regexp_replace(regexp_replace(data::text, 'AI好签', '东方玄学', 'g'), 'AI灵签', '东方玄学', 'g')::jsonb, updated_at = NOW() 
+                        WHERE key = 'site_config' AND (data::text LIKE '%AI好签%' OR data::text LIKE '%AI灵签%')
                     `);
                 } catch (e) {
                     // ignore if migration not needed
@@ -196,8 +196,8 @@ async function loadConfigFromDb() {
             const res = await pool.query(`SELECT data FROM app_config WHERE key = 'site_config' LIMIT 1`);
             if (res.rows.length > 0 && res.rows[0].data) {
                 let data = res.rows[0].data;
-                if (JSON.stringify(data).includes('AI好签')) {
-                    const fixedJson = JSON.stringify(data).replace(/AI好签/g, 'AI灵签');
+                if (JSON.stringify(data).includes('AI好签') || JSON.stringify(data).includes('AI灵签')) {
+                    const fixedJson = JSON.stringify(data).replace(/AI好签|AI灵签/g, '东方玄学');
                     data = JSON.parse(fixedJson);
                     saveConfigToDb(data);
                 }
@@ -208,8 +208,8 @@ async function loadConfigFromDb() {
         }
     }
     const local = safeReadJson(CONFIG_FILE, null);
-    if (local && JSON.stringify(local).includes('AI好签')) {
-        const fixed = JSON.parse(JSON.stringify(local).replace(/AI好签/g, 'AI灵签'));
+    if (local && (JSON.stringify(local).includes('AI好签') || JSON.stringify(local).includes('AI灵签'))) {
+        const fixed = JSON.parse(JSON.stringify(local).replace(/AI好签|AI灵签/g, '东方玄学'));
         safeWriteJson(CONFIG_FILE, fixed);
         return fixed;
     }

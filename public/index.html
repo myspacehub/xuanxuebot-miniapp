@@ -6,7 +6,7 @@
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
     <meta http-equiv="Pragma" content="no-cache">
     <meta http-equiv="Expires" content="0">
-    <title>🔮 AI灵签 2.0 · 八卦星轨圆环</title>
+    <title>☯️ 东方玄学 2.0 · 八卦星轨圆环</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <script>
         if (window.Telegram?.WebApp) {
@@ -39,8 +39,8 @@
         <!-- 头部导航与神龛状态 -->
         <header class="app-header">
             <div class="header-brand-row">
-                <span class="brand-crystal">🔮</span>
-                <span class="brand-title">AI灵签</span>
+                <span class="brand-crystal">☯️</span>
+                <span class="brand-title">东方玄学</span>
                 <span class="brand-badge">2.0</span>
             </div>
             <p class="subtitle">AI 智能解签 · 乾坤运转 · 诚心感应</p>
@@ -50,6 +50,7 @@
                 <span id="user-pro-badge" class="user-pro-pill">免费缘主</span>
                 <button id="recharge-stars-btn" class="stars-recharge-btn" title="Telegram Stars 充值与升级">⭐ 充值/升级</button>
                 <button id="sound-toggle-btn" class="sound-toggle-btn" title="开关法器灵音">🔊 灵音</button>
+                <button id="admin-quick-btn" class="admin-quick-btn" title="管理后台">⚙️ 管理</button>
             </div>
 
             <!-- 顶部核心功能双核切换导航 -->
@@ -460,8 +461,8 @@
 
         <footer class="app-footer">
             <p id="app-footer-text">☯️ 易道在心，福自我求 · 签诗旨在启迪慧思，顺应天时，行善必有余庆</p>
-            <div style="text-align: center; margin-top: 6px;">
-                <button id="admin-login-trigger" class="admin-footer-trigger" style="display: none !important;" title="管理员通道">🔒 管理通道</button>
+            <div style="text-align: center; margin-top: 10px;">
+                <button id="admin-login-trigger" class="admin-footer-trigger" title="管理员通道">⚙️ 管理员控制台通道</button>
             </div>
         </footer>
     </div>
@@ -506,8 +507,8 @@
         <p id="loading-text">玄机运转，神意通达...</p>
     </div>
 
-    <!-- ⚙️ 管理员快捷悬浮球（仅对指定管理员展示） -->
-    <button id="admin-float-btn" class="admin-float-btn" style="display: none !important;" title="进入管理后台">⚙️ 管理后台</button>
+    <!-- ⚙️ 管理员快捷悬浮球 -->
+    <button id="admin-float-btn" class="admin-float-btn" title="进入管理后台">⚙️ 管理后台</button>
 
     <!-- 👑 PRO 专属灵签拦截引导模态框 -->
     <div id="pro-intercept-modal" class="custom-modal-overlay hidden">
@@ -547,19 +548,22 @@
         <div class="custom-modal-dialog admin-dialog">
             <div class="custom-modal-header admin-modal-header">
                 <div class="admin-header-title-wrap">
-                    <h3>⚙️ AI灵签 · 全功能管理控制台</h3>
+                    <h3>⚙️ 东方玄学 · 全功能管理控制台</h3>
                     <a href="/admin" target="_blank" class="admin-web-portal-link" title="在浏览器打开独立网页端后台">🌐 独立网页后台</a>
                 </div>
                 <button class="modal-close-btn" id="admin-modal-close" aria-label="关闭">✕</button>
             </div>
             <!-- 管理员密码认证 -->
             <div id="admin-login-view" class="admin-view">
-                <p class="admin-tip">请输入管理员口令进入管理后台：</p>
+                <p class="admin-tip">请输入管理员口令（默认 admin888）进入管理后台：</p>
                 <div class="admin-input-row">
-                    <input type="password" id="admin-pwd-input" placeholder="请输入管理员认证口令" />
+                    <input type="password" id="admin-pwd-input" placeholder="请输入管理员认证口令 (admin888)" />
                     <button id="admin-login-submit" class="action-btn">解锁后台</button>
                 </div>
                 <p id="admin-login-err" class="error-text"></p>
+                <div style="margin-top: 16px; padding-top: 12px; border-top: 1px dashed rgba(255,255,255,0.15); text-align: center;">
+                    <a href="/admin" target="_blank" class="action-btn" style="display: inline-block; text-decoration: none; padding: 9px 18px; background: rgba(99, 102, 241, 0.25); border: 1.5px solid #818cf8; color: #E0E7FF; border-radius: 10px; font-size: 13.5px; font-weight: 700; box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);">🌐 打开全屏独立 Web 管理后台 (/admin)</a>
+                </div>
             </div>
             <!-- 控制台主面板 -->
             <div id="admin-panel-view" class="admin-view hidden">
@@ -682,6 +686,22 @@
                     </div>
                     <h4 style="margin: 16px 0 8px; color: #F59E0B; font-size: 13.5px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">八大签种 PRO 专属权限设置：</h4>
                     <div id="admin-fortune-types-toggles" class="admin-toggles-grid"></div>
+
+                    <h4 style="margin: 16px 0 8px; color: #A5B4FC; font-size: 13.5px; border-bottom: 1px solid rgba(255,255,255,0.08); padding-bottom: 6px;">🔮 八字算命与深度测算收费设置：</h4>
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 12px;">
+                        <div class="admin-form-group">
+                            <label>📈 流年大运(积分)：</label>
+                            <input type="number" id="inapp-paid-liunian-points" min="0" value="20" />
+                        </div>
+                        <div class="admin-form-group">
+                            <label>✨ 紫微斗数(积分)：</label>
+                            <input type="number" id="inapp-paid-ziwei-points" min="0" value="20" />
+                        </div>
+                        <div class="admin-form-group">
+                            <label>🍼 取名能手(积分)：</label>
+                            <input type="number" id="inapp-paid-qiming-points" min="0" value="30" />
+                        </div>
+                    </div>
                     <button id="save-params-btn" class="action-btn" style="margin-top: 14px; font-weight: 800; font-size: 14px; background: linear-gradient(135deg, #F59E0B, #D97706); box-shadow: 0 4px 15px rgba(245, 158, 11, 0.4);">💾 保存全部价格与规则设置</button>
                 </div>
                 <div class="admin-tab-content hidden" id="tab-stars">

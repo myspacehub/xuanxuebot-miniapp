@@ -42,7 +42,7 @@ from datetime import datetime, timedelta
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import requests
 import telebot
-from telebot.types import Update, ReplyKeyboardMarkup, BotCommand, InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice
+from telebot.types import Update, ReplyKeyboardMarkup, BotCommand, InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice, WebAppInfo
 
 logging.basicConfig(
     format='%(asctime)s - %(levelname)s - %(message)s',
@@ -2925,13 +2925,13 @@ def get_config():
             with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                 cfg = json.load(f)
                 if 'siteConfig' in cfg and 'brandTitle' in cfg['siteConfig']:
-                    cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('AI好签', 'AI灵签')
+                    cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('AI好签', '东方玄学').replace('AI灵签', '东方玄学')
                 return cfg
         except Exception as e:
             logger.warning(f"读取 config.json 异常: {e}")
     return {
         "siteConfig": {
-            "brandTitle": "🔮 灵境玄学 · AI灵签与六维命理",
+            "brandTitle": "☯️ 东方玄学 · 易道乾坤道场",
             "brandBadge": "2.0 PRO",
             "brandCrystal": "🔮",
             "subtitle": "东方神算法道 · 诚心感应",
@@ -3206,7 +3206,7 @@ def handle_buy_package_callback(call):
     try:
         tb.send_invoice(
             chat_id=call.message.chat.id,
-            title=f"AI灵签 · {pkg['name']}",
+            title=f"东方玄学 · {pkg['name']}",
             description=pkg.get('desc', f"奉纳 {pkg['name']}"),
             invoice_payload=payload,
             provider_token="",  # Telegram Stars 官方必须传空字符串
@@ -3326,6 +3326,67 @@ def qiming_slash_cmd(msg):
 @tb.message_handler(commands=['help'])
 def help_slash_cmd(msg):
     reply_user(msg, HELP_TEXT)
+
+@tb.message_handler(commands=['admin'])
+def admin_slash_cmd(msg):
+    text = (msg.text or '').strip()
+    parts = text.split(maxsplit=1)
+    pwd_input = parts[1].strip() if len(parts) > 1 else ''
+    sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
+
+    cfg = get_config()
+    admin_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
+    admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+
+    is_admin = sender_id in admin_ids
+    if not is_admin and pwd_input == admin_pwd:
+        if sender_id not in admin_ids:
+            admin_ids.append(sender_id)
+            if 'adminConfig' not in cfg:
+                cfg['adminConfig'] = {}
+            cfg['adminConfig']['adminTelegramIds'] = admin_ids
+            save_config(cfg)
+        is_admin = True
+        u_data = get_users_data()
+        if sender_id in u_data.get('users', {}):
+            u_data['users'][sender_id]['role'] = 'admin'
+            save_users_data(u_data)
+
+    if not is_admin:
+        reply_user(
+            msg,
+            "🔐 *管理员身份验证*\n\n"
+            "您当前未在管理员白名单中。\n"
+            "请使用命令进行解锁：\n`/admin <管理员密码>`\n\n"
+            "*(系统默认初始密码为 `admin888`，可在后台控制台随时更改)*",
+            parse_mode='Markdown'
+        )
+        return
+
+    web_url = os.environ.get('WEB_APP_URL') or os.environ.get('RENDER_EXTERNAL_URL') or 'http://localhost:3000'
+    admin_web_url = web_url.rstrip('/') + '/admin'
+    users_data = get_users_data()
+    total_users = len(users_data.get('users', {}))
+    orders = get_stars_orders()
+    total_stars = sum(o.get('starsAmount', 0) for o in orders if o.get('status') == 'PAID')
+
+    dash_text = (
+        f"👑 *东方玄学 2.0 · 管理员控制中心*\n\n"
+        f"尊敬的管理员 `{sender_id}`：\n\n"
+        f"📊 *系统实时运行概览：*\n"
+        f"• 注册总缘主数：*{total_users} 位*\n"
+        f"• Stars 财务订单：*{len(orders)} 笔*\n"
+        f"• 累计营收流水：*{total_stars} Stars* ⭐️\n\n"
+        f"⚙️ *管理后台直达入口：*\n"
+        f"点击下方按钮可进入 Web 端完整控制台，或一键开启 MiniApp 管理看板："
+    )
+
+    markup = InlineKeyboardMarkup(row_width=1)
+    markup.add(
+        InlineKeyboardButton("🖥️ 打开 Web 管理后台 (完整管理看板)", url=admin_web_url),
+        InlineKeyboardButton("⚙️ 打开 MiniApp 控制台", web_app=WebAppInfo(url=web_url)) if web_url.startswith('https://') else InlineKeyboardButton("🌐 访问 Web 前端", url=web_url)
+    )
+    reply_user(msg, dash_text, reply_markup=markup, parse_mode='Markdown')
 
 @tb.message_handler(func=lambda m: m.text == "🔮 八字算命")
 def bazi_cmd(msg):
@@ -3489,6 +3550,53 @@ def handle(msg):
                           'hour':birth_info['hour'],'minute':birth_info.get('minute',0)}
 
         try:
+            # 校验管理员在后台设置的深度测算收费定价与权限 (流年大运、紫微斗数、取名能手)
+            cfg = get_config()
+            paid_services = cfg.get('paidServices', {
+                "liunian": {"name": "流年大运", "points": 20, "stars": 10, "proFree": True},
+                "ziwei": {"name": "紫微斗数", "points": 20, "stars": 10, "proFree": True},
+                "qiming": {"name": "取名能手", "points": 30, "stars": 15, "proFree": True}
+            })
+
+            cost_header = ""
+            if svc in paid_services:
+                svc_cfg = paid_services[svc]
+                req_points = svc_cfg.get('points', 20)
+                pro_free = svc_cfg.get('proFree', True)
+                sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
+                user_obj = get_or_create_user(sender_id, tg_user=msg.from_user)
+                is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
+
+                if is_pro_user and pro_free:
+                    cost_header = f"👑 *PRO 尊享特权*：本次【{svc_cfg.get('name', svc)}】已免除 {req_points} 功德积分\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                else:
+                    curr_pts = user_obj.get('points', 0)
+                    if curr_pts < req_points:
+                        kb = InlineKeyboardMarkup(row_width=2)
+                        kb.add(
+                            InlineKeyboardButton("⭐️ 充值积分 / 开通PRO", callback_data="buy_vip"),
+                            InlineKeyboardButton("📅 每日签到领积分", callback_data="daily_sign")
+                        )
+                        reply_user(
+                            msg,
+                            f"🔒 *【{svc_cfg.get('name', svc)}】为深度功德收费项目*\n\n"
+                            f"• 本次推演所需：*{req_points} 功德积分*\n"
+                            f"• 缘主当前功德：*{curr_pts} 积分*\n\n"
+                            f"抱歉，您的功德积分不足以启用法门。\n"
+                            f"请发送 /buy 充值功德积分，或开通 PRO 会员享无限免费畅算！",
+                            reply_markup=kb,
+                            parse_mode='Markdown'
+                        )
+                        user_service.pop(uid, None)
+                        return
+                    else:
+                        user_obj['points'] = curr_pts - req_points
+                        all_users = get_users_data()
+                        if 'users' not in all_users: all_users['users'] = {}
+                        all_users['users'][sender_id] = user_obj
+                        save_users_data(all_users)
+                        cost_header = f"🪙 *已扣除 {req_points} 功德积分* (剩余功德积分: {user_obj['points']})\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+
             if   svc == "bazi":
                 result, _ = generate_bazi_detail(name, birth_info, gender, date_type, lunar_date)
                 reply_user(msg, result, parse_mode='Markdown')
@@ -3500,17 +3608,17 @@ def handle(msg):
                 yinyuan_context[uid] = _stamp({'name':name,'birth_info':birth_info,'gender':gender})
             elif svc == "ziwei":
                 result = generate_ziwei_detail(name, birth_info, gender, date_type, original_input)
-                reply_user(msg, result, parse_mode='Markdown')
+                reply_user(msg, cost_header + result, parse_mode='Markdown')
             elif svc == "today":
                 result = generate_today_fortune(name, birth_info, gender)
                 reply_user(msg, result, parse_mode='Markdown')
             elif svc == "qiming":
                 result = generate_qiming_detail(name, birth_info, gender)
-                reply_user(msg, result, parse_mode='Markdown')
+                reply_user(msg, cost_header + result, parse_mode='Markdown')
                 qiming_context[uid] = _stamp({'name':name,'birth_info':birth_info,'gender':gender})
             elif svc == "liunian":
                 result = generate_liunian_dayun(name, birth_info, gender, lunar_date)
-                reply_user(msg, result, parse_mode='Markdown')
+                reply_user(msg, cost_header + result, parse_mode='Markdown')
                 # 保留基础上下文，便于后续再次触发流年/大运时直接复用
                 bazi_context[uid] = _stamp({'name':name,'birth_info':birth_info,'gender':gender,
                                             'date_type':date_type,'lunar_date':lunar_date})
@@ -3526,16 +3634,53 @@ def handle(msg):
 
     # ── 流年大运 / 合婚分析（VIP版直接开放）─────────────
     if text in ["流年大运", "流年", "大运"]:
-        # 若已有八字上下文，直接输出流年大运，避免重复索要生辰
+        # 若已有八字上下文，直接输出流年大运，避免重复索要生辰（并执行后台收费规则核验）
         if uid in bazi_context:
             ctx = bazi_context[uid]
+            cfg = get_config()
+            svc_cfg = cfg.get('paidServices', {}).get('liunian', {"name": "流年大运", "points": 20, "stars": 10, "proFree": True})
+            req_points = svc_cfg.get('points', 20)
+            sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
+            user_obj = get_or_create_user(sender_id, tg_user=msg.from_user)
+            is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
+
+            cost_header = ""
+            if is_pro_user and svc_cfg.get('proFree', True):
+                cost_header = f"👑 *PRO 尊享特权*：本次【流年大运】已免除 {req_points} 功德积分\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            else:
+                curr_pts = user_obj.get('points', 0)
+                if curr_pts < req_points:
+                    kb = InlineKeyboardMarkup(row_width=2)
+                    kb.add(
+                        InlineKeyboardButton("⭐️ 充值积分 / 开通PRO", callback_data="buy_vip"),
+                        InlineKeyboardButton("📅 每日签到领积分", callback_data="daily_sign")
+                    )
+                    reply_user(
+                        msg,
+                        f"🔒 *【流年大运】为深度功德收费项目*\n\n"
+                        f"• 本次推演所需：*{req_points} 功德积分*\n"
+                        f"• 缘主当前功德：*{curr_pts} 积分*\n\n"
+                        f"抱歉，您的功德积分不足以启用法门。\n"
+                        f"请发送 /buy 充值功德积分，或开通 PRO 会员享无限免费畅算！",
+                        reply_markup=kb,
+                        parse_mode='Markdown'
+                    )
+                    return
+                else:
+                    user_obj['points'] = curr_pts - req_points
+                    all_users = get_users_data()
+                    if 'users' not in all_users: all_users['users'] = {}
+                    all_users['users'][sender_id] = user_obj
+                    save_users_data(all_users)
+                    cost_header = f"🪙 *已扣除 {req_points} 功德积分* (剩余功德积分: {user_obj['points']})\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+
             result = generate_liunian_dayun(
                 ctx.get('name', '缘主'),
                 ctx['birth_info'],
                 ctx.get('gender', '男'),
                 ctx.get('lunar_date', '')
             )
-            reply_user(msg, result, parse_mode='Markdown')
+            reply_user(msg, cost_header + result, parse_mode='Markdown')
             return
         user_service[uid] = "liunian"
         reply_user(msg, "📈 *流年大运分析*\n\n请输入：姓名 出生年月日时 性别\n例：张三 1990年5月15日 10:00 男", parse_mode='Markdown')
@@ -3820,7 +3965,7 @@ if FLASK_AVAILABLE:
             try:
                 tg_url = f"https://api.telegram.org/bot{RAW_TOKEN}/createInvoiceLink"
                 tg_res = requests.post(tg_url, json={
-                    "title": f"AI灵签 · {pkg['name']}",
+                    "title": f"东方玄学 · {pkg['name']}",
                     "description": pkg.get('desc') or f"开通 {pkg['name']}",
                     "payload": payload,
                     "provider_token": "",
@@ -3902,6 +4047,155 @@ if FLASK_AVAILABLE:
         save_stars_orders([])
         return jsonify({"success": True, "message": "Stars 财务订单流水已重置"})
 
+    def verify_flask_admin_auth():
+        auth_header = request.headers.get('Authorization') or request.headers.get('X-Admin-Token') or ''
+        token = auth_header.replace('Bearer ', '').strip()
+        cfg = get_config()
+        admin_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
+        admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+        import base64
+        expected_tok = 'admin_tok_' + base64.b64encode(admin_pwd.encode('utf-8')).decode('utf-8')
+        if token and token == expected_tok:
+            return True, None
+        if token and token.startswith('admin_tg_'):
+            tg_id = token.replace('admin_tg_', '')
+            if not admin_ids or tg_id in admin_ids:
+                return True, tg_id
+        return False, None
+
+    @app.route('/api/admin/login', methods=['POST'])
+    def api_admin_login():
+        data = request.json or {}
+        pwd = data.get('password')
+        tg_id = data.get('tgUserId')
+        cfg = get_config()
+        admin_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
+        admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+
+        import base64
+        if pwd and pwd == admin_pwd:
+            tok = 'admin_tok_' + base64.b64encode(admin_pwd.encode('utf-8')).decode('utf-8')
+            return jsonify({"success": True, "token": tok, "message": "管理员身份认证成功"})
+        if tg_id and str(tg_id) in admin_ids:
+            tok = f'admin_tg_{tg_id}'
+            return jsonify({"success": True, "token": tok, "message": "Telegram 管理员白名单验证成功"})
+        if pwd:
+            return jsonify({"success": False, "error": "管理员认证口令错误，请核对后重试"}), 401
+        return jsonify({"success": False, "error": "非指定管理员或未提供有效认证凭证"}), 403
+
+    @app.route('/api/admin/data', methods=['GET'])
+    def api_admin_data():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        data = get_users_data()
+        cfg = get_config()
+        users_map = data.get('users', {})
+        users_list = list(users_map.values())
+        stats = {
+            "totalUsers": len(users_list),
+            "proUsers": len([u for u in users_list if u.get('isPro')]),
+            "totalDraws": sum(u.get('totalDraws', 0) for u in users_list),
+            "totalPoints": sum(u.get('points', 0) for u in users_list)
+        }
+        return jsonify({
+            "success": True,
+            "users": users_map,
+            "config": cfg,
+            "stats": stats
+        })
+
+    @app.route('/api/admin/config/update', methods=['POST'])
+    def api_admin_config_update():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        payload = request.json or {}
+        if 'newConfig' in payload:
+            payload = payload['newConfig']
+        cfg = get_config()
+        for k in ['siteConfig', 'uiTexts', 'fortuneTypeSettings', 'starsPackages', 'adminConfig', 'paidServices']:
+            if k in payload:
+                if isinstance(payload[k], dict) and isinstance(cfg.get(k), dict):
+                    cfg[k].update(payload[k])
+                else:
+                    cfg[k] = payload[k]
+        save_config(cfg)
+        return jsonify({"success": True, "config": cfg})
+
+    @app.route('/api/admin/user/update', methods=['POST'])
+    def api_admin_user_update():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        req_data = request.json or {}
+        user_id = req_data.get('userId') or req_data.get('targetUserId')
+        updates = req_data.get('updates') or req_data.get('updateFields') or {}
+        data = get_users_data()
+        user = data.get('users', {}).get(user_id)
+        if not user:
+            return jsonify({"success": False, "error": "用户不存在"}), 404
+        if 'times' in updates: user['times'] = int(updates['times'])
+        if 'points' in updates: user['points'] = int(updates['points'])
+        if 'isPro' in updates: user['isPro'] = bool(updates['isPro'])
+        if 'role' in updates: user['role'] = updates['role']
+        save_users_data(data)
+        return jsonify({"success": True, "user": user})
+
+    @app.route('/api/admin/user/delete', methods=['POST'])
+    @app.route('/api/admin/user/<target_user_id>/delete', methods=['POST'])
+    def api_admin_user_delete(target_user_id=None):
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        req_data = request.json or {}
+        uid = target_user_id or req_data.get('userId') or req_data.get('targetUserId')
+        if not uid:
+            return jsonify({"success": False, "error": "缺少目标缘主ID"}), 400
+        data = get_users_data()
+        user = data.get('users', {}).get(uid)
+        if not user:
+            return jsonify({"success": False, "error": "缘主不存在或已被删除"}), 404
+        if user.get('role') == 'admin':
+            return jsonify({"success": False, "error": "安全拦截：该账号为管理员，禁止删除"}), 403
+        data['users'].pop(uid, None)
+        save_users_data(data)
+        return jsonify({"success": True, "message": f"缘主 [{uid}] 已删除"})
+
+    @app.route('/api/admin/users/batch-delete', methods=['POST'])
+    def api_admin_users_batch_delete():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        uids = (request.json or {}).get('userIds', [])
+        data = get_users_data()
+        deleted = []
+        for uid in uids:
+            u = data.get('users', {}).get(uid)
+            if u and u.get('role') != 'admin':
+                data['users'].pop(uid, None)
+                deleted.append(uid)
+        save_users_data(data)
+        return jsonify({"success": True, "deletedCount": len(deleted), "deletedIds": deleted})
+
+    @app.route('/api/admin/users/reset', methods=['POST'])
+    def api_admin_users_reset():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        confirm_text = (request.json or {}).get('confirmText', '')
+        if confirm_text != 'CLEAR_USERS':
+            return jsonify({"success": False, "error": "请在确认框中输入 CLEAR_USERS 确认清0"}), 400
+        data = get_users_data()
+        preserved = {uid: u for uid, u in data.get('users', {}).items() if u.get('role') == 'admin'}
+        data['users'] = preserved
+        save_users_data(data)
+        return jsonify({"success": True, "message": "用户数据已清0", "remainingCount": len(preserved)})
+
+    @app.route('/api/admin/db/status', methods=['GET'])
+    def api_admin_db_status():
+        return jsonify({"success": True, "connected": False, "driver": "local_json", "message": "本地 JSON 持久化模式"})
+
     @app.route('/api/draw/<fortune_type>', methods=['GET'])
     def api_draw_fortune(fortune_type):
         fortunes_path = os.path.join(DATA_DIR, 'fortunes.json')
@@ -3929,13 +4223,32 @@ if FLASK_AVAILABLE:
 
     @app.route('/api/bwa-bwei', methods=['POST'])
     def api_bwa_bwei():
+        import random
+        r1 = 'yang' if random.random() < 0.5 else 'yin'
+        r2 = 'yang' if random.random() < 0.5 else 'yin'
+        if r1 != r2:
+            result = "圣筊"
+            desc = "一阴一阳，神灵感应，允纳所求。此签真确！"
+            is_granted = True
+        elif r1 == 'yang' and r2 == 'yang':
+            result = "笑筊"
+            desc = "双阳朝天，神明笑而不答，所求尚在两可之间，或心思未定。"
+            is_granted = False
+        else:
+            result = "阴筊"
+            desc = "双阴朝地，神明示警不允，当前不可妄动，宜守正修德。"
+            is_granted = False
+
         return jsonify({
             "success": True,
-            "result": "圣筊",
-            "isHoly": True,
-            "cup1": "平",
-            "cup2": "凸",
-            "desc": "一阴一阳，神明允准。"
+            "result": result,
+            "description": desc,
+            "desc": desc,
+            "isGranted": is_granted,
+            "isHoly": is_granted,
+            "details": [r1, r2],
+            "cup1": "凸" if r1 == 'yang' else "平",
+            "cup2": "凸" if r2 == 'yang' else "平"
         })
 
     @app.route('/api/interpret', methods=['POST'])
@@ -4041,6 +4354,7 @@ def register_webhook():
         BotCommand("qiming",     "🍼 取名能手"),
         BotCommand("sbti",       "🧬 SBTI性格测试 — 2026发疯指数"),
         BotCommand("sbti_group", "📊 本群战斗力分布图"),
+        BotCommand("admin",      "⚙️ 东方玄学管理控制台"),
         BotCommand("help",       "📚 帮助说明"),
     ]
     try:

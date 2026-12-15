@@ -6,13 +6,26 @@
 class SoundEngine {
     constructor() {
         this.ctx = null;
-        this.muted = false;
+        this.muted = false; // 音效默认必须开启 (Default unmuted)
+        try {
+            const stored = localStorage.getItem('fortune_sound_muted');
+            if (stored !== null) {
+                this.muted = stored === 'true';
+            } else {
+                this.muted = false;
+                localStorage.setItem('fortune_sound_muted', 'false');
+            }
+        } catch (e) {
+            this.muted = false;
+        }
+
         this.initOnFirstInteraction = this.initOnFirstInteraction.bind(this);
         
-        // 绑定首次交互解锁音频上下文（满足移动端/浏览器安全策略）
+        // 绑定首次以及全局交互解锁音频上下文（满足各类移动端与 iOS WebKit / Telegram WebApp 安全策略）
         if (typeof window !== 'undefined') {
-            ['click', 'touchstart', 'keydown'].forEach(evt => {
-                window.addEventListener(evt, this.initOnFirstInteraction, { once: true, passive: true });
+            ['click', 'touchstart', 'touchend', 'pointerdown', 'keydown'].forEach(evt => {
+                window.addEventListener(evt, this.initOnFirstInteraction, { passive: true });
+                document.addEventListener(evt, this.initOnFirstInteraction, { passive: true });
             });
         }
     }
@@ -25,7 +38,7 @@ class SoundEngine {
             }
         }
         if (this.ctx && this.ctx.state === 'suspended') {
-            this.ctx.resume();
+            this.ctx.resume().catch(() => {});
         }
     }
 
@@ -35,6 +48,12 @@ class SoundEngine {
 
     toggleMute() {
         this.muted = !this.muted;
+        try {
+            localStorage.setItem('fortune_sound_muted', String(this.muted));
+        } catch (e) {}
+        if (!this.muted) {
+            this.initContext();
+        }
         return this.muted;
     }
 

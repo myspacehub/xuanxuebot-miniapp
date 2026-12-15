@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>🔮 AI灵签 · 全功能管理员综合控制台 (Admin Portal)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>☯️ 东方玄学 · 全功能管理员综合控制台 (Admin Portal)</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🔮</text></svg>">
     <style>
         :root {
@@ -46,7 +46,7 @@
             overflow-x: hidden;
         }
 
-        /* 顶部导航栏 */
+        /* 顶部导航栏 (全面适配 iPhone 灵动岛与安全区刘海) */
         .admin-nav {
             background: rgba(10, 14, 26, 0.85);
             backdrop-filter: blur(16px);
@@ -54,7 +54,7 @@
             position: sticky;
             top: 0;
             z-index: 100;
-            padding: 12px 24px;
+            padding: max(14px, calc(env(safe-area-inset-top, 0px) + 10px)) max(24px, env(safe-area-inset-right, 0px)) 14px max(24px, env(safe-area-inset-left, 0px));
             display: flex;
             justify-content: space-between;
             align-items: center;
@@ -646,7 +646,7 @@
         <div class="nav-brand">
             <span class="nav-logo">🔮</span>
             <div class="nav-title-group">
-                <h1>AI灵签 · 管理员综合控制台</h1>
+                <h1>东方玄学 · 管理员综合控制台</h1>
                 <p>Telegram 端与独立网页端参数实时毫秒级同步</p>
             </div>
         </div>
@@ -844,6 +844,74 @@
                     <div class="form-group">
                         <label style="color: #FDE68A;">📿 八大签种 PRO 专属权限设置（开启后普通用户需升级 PRO 方可抽取）：</label>
                         <div id="fortune-types-grid" class="toggle-grid"></div>
+                    </div>
+
+                    <!-- 八字算命与深度玄学测算收费项目设置 (流年大运、紫微斗数、取名能手) -->
+                    <div class="form-group" style="margin-top: 24px; padding: 18px; background: rgba(30, 27, 75, 0.45); border: 1.5px solid rgba(129, 140, 248, 0.35); border-radius: 14px;">
+                        <label style="color: #A5B4FC; font-size: 15px; font-weight: 800; display: block; margin-bottom: 8px;">
+                            🔮 八字算命与深度测算收费项目设置（价格由管理员后台配置）
+                        </label>
+                        <p style="font-size: 12.5px; color: var(--text-muted); margin-bottom: 16px;">
+                            配置流年大运、紫微斗数、取名能手所需的功德积分与 Telegram Stars 价格。开启「PRO会员免费」后，PRO 订阅用户可享无限制免费测算。
+                        </p>
+                        <div class="form-grid" style="grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
+                            <!-- 流年大运 -->
+                            <div style="background: rgba(15, 23, 42, 0.6); padding: 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
+                                <div style="font-weight: 800; color: #FDE68A; margin-bottom: 8px;">📈 流年大运详批</div>
+                                <div style="display: flex; gap: 10px; margin-bottom: 8px;">
+                                    <div style="flex: 1;">
+                                        <label style="font-size: 12px;">所需积分：</label>
+                                        <input type="number" id="paid-liunian-points" class="input-text" min="0" value="20" />
+                                    </div>
+                                    <div style="flex: 1;">
+                                        <label style="font-size: 12px;">单次 Stars：</label>
+                                        <input type="number" id="paid-liunian-stars" class="input-text" min="0" value="10" />
+                                    </div>
+                                </div>
+                                <label style="font-size: 12px; color: #E2E8F0; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                                    <input type="checkbox" id="paid-liunian-pro-free" checked />
+                                    <span>👑 PRO 尊享会员免费畅算</span>
+                                </label>
+                            </div>
+
+                            <!-- 紫微斗数 -->
+                            <div style="background: rgba(15, 23, 42, 0.6); padding: 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
+                                <div style="font-weight: 800; color: #C7D2FE; margin-bottom: 8px;">✨ 紫微斗数排盘</div>
+                                <div style="display: flex; gap: 10px; margin-bottom: 8px;">
+                                    <div style="flex: 1;">
+                                        <label style="font-size: 12px;">所需积分：</label>
+                                        <input type="number" id="paid-ziwei-points" class="input-text" min="0" value="20" />
+                                    </div>
+                                    <div style="flex: 1;">
+                                        <label style="font-size: 12px;">单次 Stars：</label>
+                                        <input type="number" id="paid-ziwei-stars" class="input-text" min="0" value="10" />
+                                    </div>
+                                </div>
+                                <label style="font-size: 12px; color: #E2E8F0; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                                    <input type="checkbox" id="paid-ziwei-pro-free" checked />
+                                    <span>👑 PRO 尊享会员免费畅算</span>
+                                </label>
+                            </div>
+
+                            <!-- 取名能手 -->
+                            <div style="background: rgba(15, 23, 42, 0.6); padding: 14px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.08);">
+                                <div style="font-weight: 800; color: #A7F3D0; margin-bottom: 8px;">🍼 取名能手详批</div>
+                                <div style="display: flex; gap: 10px; margin-bottom: 8px;">
+                                    <div style="flex: 1;">
+                                        <label style="font-size: 12px;">所需积分：</label>
+                                        <input type="number" id="paid-qiming-points" class="input-text" min="0" value="30" />
+                                    </div>
+                                    <div style="flex: 1;">
+                                        <label style="font-size: 12px;">单次 Stars：</label>
+                                        <input type="number" id="paid-qiming-stars" class="input-text" min="0" value="15" />
+                                    </div>
+                                </div>
+                                <label style="font-size: 12px; color: #E2E8F0; display: flex; align-items: center; gap: 6px; cursor: pointer;">
+                                    <input type="checkbox" id="paid-qiming-pro-free" checked />
+                                    <span>👑 PRO 尊享会员免费畅算</span>
+                                </label>
+                            </div>
+                        </div>
                     </div>
 
                     <div style="margin-top: 24px; text-align: right;">
@@ -1235,6 +1303,24 @@
             const adminIds = (globalConfig.adminConfig?.adminTelegramIds || []).join(', ');
             document.getElementById('cfg-admin-telegram-ids').value = adminIds;
 
+            // 填充八字收费测算项表单
+            const ps = globalConfig.paidServices || {};
+            if (ps.liunian) {
+                document.getElementById('paid-liunian-points').value = ps.liunian.points ?? 20;
+                document.getElementById('paid-liunian-stars').value = ps.liunian.stars ?? 10;
+                document.getElementById('paid-liunian-pro-free').checked = ps.liunian.proFree !== false;
+            }
+            if (ps.ziwei) {
+                document.getElementById('paid-ziwei-points').value = ps.ziwei.points ?? 20;
+                document.getElementById('paid-ziwei-stars').value = ps.ziwei.stars ?? 10;
+                document.getElementById('paid-ziwei-pro-free').checked = ps.ziwei.proFree !== false;
+            }
+            if (ps.qiming) {
+                document.getElementById('paid-qiming-points').value = ps.qiming.points ?? 30;
+                document.getElementById('paid-qiming-stars').value = ps.qiming.stars ?? 15;
+                document.getElementById('paid-qiming-pro-free').checked = ps.qiming.proFree !== false;
+            }
+
             // 渲染签种 PRO 权限开关
             renderFortuneToggles(globalConfig.fortuneTypeSettings || {});
 
@@ -1249,7 +1335,7 @@
 
             // 渲染 CMS 文案
             const ui = globalConfig.uiTexts || {};
-            document.getElementById('cms-brand-title').value = ui.brandTitle || '🔮 AI灵签 · 东方灵应道场';
+            document.getElementById('cms-brand-title').value = ui.brandTitle || '☯️ 东方玄学 · 易道乾坤道场';
             document.getElementById('cms-subtitle').value = ui.subtitle || '心诚则灵 · 诸神感应 · 圣笅定乾坤';
             document.getElementById('cms-btn-draw').value = ui.drawBtnText || '摇签祈福';
             document.getElementById('cms-btn-bwei').value = ui.bweiBtnText || '掷圣筊验签';
@@ -1377,6 +1463,34 @@
                 }
             });
 
+            // 八字测算收费项配置
+            const paidServices = {
+                liunian: {
+                    id: 'liunian',
+                    name: '流年大运',
+                    points: parseInt(document.getElementById('paid-liunian-points').value) || 20,
+                    stars: parseInt(document.getElementById('paid-liunian-stars').value) || 10,
+                    proFree: document.getElementById('paid-liunian-pro-free').checked,
+                    desc: '未来10年每年详细运势与大运流年深度详批'
+                },
+                ziwei: {
+                    id: 'ziwei',
+                    name: '紫微斗数',
+                    points: parseInt(document.getElementById('paid-ziwei-points').value) || 20,
+                    stars: parseInt(document.getElementById('paid-ziwei-stars').value) || 10,
+                    proFree: document.getElementById('paid-ziwei-pro-free').checked,
+                    desc: '命宫主星精准安盘与十二宫位全景详批'
+                },
+                qiming: {
+                    id: 'qiming',
+                    name: '取名能手',
+                    points: parseInt(document.getElementById('paid-qiming-points').value) || 30,
+                    stars: parseInt(document.getElementById('paid-qiming-stars').value) || 15,
+                    proFree: document.getElementById('paid-qiming-pro-free').checked,
+                    desc: '八字五行平衡与三才五格数理智能起名'
+                }
+            };
+
             try {
                 const res = await fetch(`${API_BASE}/api/admin/config/update`, {
                     method: 'POST',
@@ -1388,7 +1502,8 @@
                         siteConfig: { dailyFreeTimes, proDailyTimes, pointsPerDraw, initialUserPoints },
                         adminConfig: { ...(globalConfig.adminConfig || {}), adminTelegramIds },
                         fortuneTypeSettings,
-                        starsPackages: currentPkgs
+                        starsPackages: currentPkgs,
+                        paidServices
                     })
                 });
                 const data = await res.json();

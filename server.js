@@ -153,8 +153,8 @@ function getConfig() {
         cfg.adminConfig.adminTelegramIds = Array.from(new Set([...(cfg.adminConfig.adminTelegramIds || []), ...envIds]));
     }
     if (cfg.siteConfig) {
-        if (!cfg.siteConfig.brandTitle || cfg.siteConfig.brandTitle.includes('AI好签')) {
-            cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || 'AI灵签').replace(/AI好签/g, 'AI灵签');
+        if (!cfg.siteConfig.brandTitle || cfg.siteConfig.brandTitle.includes('AI好签') || cfg.siteConfig.brandTitle.includes('AI灵签')) {
+            cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
         }
     }
     cfg.fortuneTypeSettings = normalizeFortuneSettings(cfg.fortuneTypeSettings);
@@ -163,7 +163,7 @@ function getConfig() {
 
 function saveConfig(cfg) {
     if (cfg && cfg.siteConfig && cfg.siteConfig.brandTitle) {
-        cfg.siteConfig.brandTitle = cfg.siteConfig.brandTitle.replace(/AI好签/g, 'AI灵签');
+        cfg.siteConfig.brandTitle = cfg.siteConfig.brandTitle.replace(/AI好签|AI灵签/g, '东方玄学');
     }
     cachedConfig = cfg;
     db.saveConfigToDb(cfg);
@@ -456,7 +456,7 @@ function normalizeFortuneSettings(existing = {}, incoming = null) {
 app.get('/api/config', (req, res) => {
     const config = getConfig();
     const siteConfig = Object.assign({}, config.siteConfig || {});
-    siteConfig.brandTitle = (siteConfig.brandTitle || 'AI灵签').replace(/AI好签/g, 'AI灵签');
+    siteConfig.brandTitle = (siteConfig.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
     res.json({
         success: true,
         siteConfig: siteConfig,
@@ -621,7 +621,7 @@ app.post('/api/stars/create-invoice', async (req, res) => {
     if (global.botInstance && currentBotToken && currentBotToken !== 'your_telegram_bot_token_here') {
         global.botInstance.token = currentBotToken;
             const invoiceLink = await global.botInstance.createInvoiceLink(
-                `AI灵签 · ${pkg.name}`,
+                `东方玄学 · ${pkg.name}`,
                 pkg.description || `开通 ${pkg.name}`,
                 payload,
                 pkg.stars
@@ -979,7 +979,7 @@ app.post('/api/admin/users/reset', verifyAdminAuth, async (req, res) => {
 app.post('/api/admin/config/update', verifyAdminAuth, (req, res) => {
     // 兼容 { siteConfig, ... } 以及 { newConfig: { siteConfig, ... } }
     const payload = req.body?.newConfig || req.body || {};
-    const { siteConfig, uiTexts, fortuneTypeSettings, starsPackages, adminConfig } = payload;
+    const { siteConfig, uiTexts, fortuneTypeSettings, starsPackages, adminConfig, paidServices } = payload;
     const currentConfig = getConfig();
 
     if (siteConfig) currentConfig.siteConfig = { ...currentConfig.siteConfig, ...siteConfig };
@@ -987,6 +987,7 @@ app.post('/api/admin/config/update', verifyAdminAuth, (req, res) => {
     if (fortuneTypeSettings) currentConfig.fortuneTypeSettings = normalizeFortuneSettings(currentConfig.fortuneTypeSettings, fortuneTypeSettings);
     if (starsPackages) currentConfig.starsPackages = starsPackages;
     if (adminConfig) currentConfig.adminConfig = { ...currentConfig.adminConfig, ...adminConfig };
+    if (paidServices) currentConfig.paidServices = { ...currentConfig.paidServices, ...paidServices };
 
     const ok = saveConfig(currentConfig);
     if (ok) {
@@ -1568,7 +1569,7 @@ try {
 }
 
 app.listen(PORT, '0.0.0.0', async () => {
-    console.log(`🔮 AI灵签 Mini App 运行中: http://localhost:${PORT}`);
+    console.log(`☯️ 东方玄学 Mini App 运行中: http://localhost:${PORT}`);
     console.log(`👑 管理员主页 (Web Admin Portal): http://localhost:${PORT}/admin`);
     console.log(`🚀 服务就绪 (端口: ${PORT})`);
 

@@ -1,4 +1,4 @@
-# 🔮 灵境玄学 · AI灵签与SBTI六维人格测试 Telegram Mini App & Bot
+# ☯️ 东方玄学 2.0 · 易道乾坤道场与SBTI六维人格测试 Telegram Mini App & Bot
 
 [![Node.js](https://img.shields.io/badge/Node.js-18%2B-brightgreen.svg)](https://nodejs.org/)
 [![Telegram](https://img.shields.io/badge/Telegram-Mini%20App%20%26%20Stars-blue.svg)](https://core.telegram.org/)

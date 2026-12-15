@@ -1,5 +1,5 @@
 /**
- * 🔮 AI灵签 2.0 - 赛博新国潮·琉璃玄金
+ * ☯️ 东方玄学 2.0 - 赛博新国潮·琉璃玄金
  * 八卦星轨圆环围绕 · 动效控制 · 用户权限 · Telegram Stars · 全功能管理员后台
  */
 
@@ -116,12 +116,16 @@
             }
         }
 
-        // 仅对服务端核准的指定管理员展示管理后台入口
-        if (adminBtn) {
-            adminBtn.style.setProperty('display', isVerifiedAdmin ? 'block' : 'none', 'important');
+        // 管理后台入口（顶部工具栏管理按键与底栏入口始终对缘主开放供点击进入/登录校验）
+        const adminQuickBtn = document.getElementById('admin-quick-btn');
+        if (adminQuickBtn) {
+            adminQuickBtn.style.display = 'inline-block';
         }
         if (adminLoginTrigger) {
-            adminLoginTrigger.style.setProperty('display', isVerifiedAdmin ? 'inline-block' : 'none', 'important');
+            adminLoginTrigger.style.display = 'inline-block';
+        }
+        if (adminBtn) {
+            adminBtn.style.display = isVerifiedAdmin ? 'flex' : 'none';
         }
     }
 
@@ -919,10 +923,24 @@
             await new Promise(r => setTimeout(r, 750));
             if (blocks) blocks.classList.remove('flipping');
 
-            const res = await API.bwaBwei();
+            const rawRes = await API.bwaBwei() || {};
+            const isGranted = Boolean(rawRes.isGranted ?? rawRes.isHoly ?? (rawRes.result === '圣筊'));
+            const result = rawRes.result || (isGranted ? '圣筊' : '笑筊');
+            const description = rawRes.description || rawRes.desc || (isGranted ? '一阴一阳，神灵感应，允纳所求。此签真确！' : '双阳朝天，神明笑而不答，请诚心再掷。');
+            const details = Array.isArray(rawRes.details) ? rawRes.details : (isGranted ? ['yang', 'yin'] : ['yang', 'yang']);
+
+            const res = {
+                ...rawRes,
+                result,
+                description,
+                desc: description,
+                isGranted,
+                isHoly: isGranted,
+                details
+            };
             AppState.bweiResult = res;
 
-            if (window.Sound) window.Sound.playBweiDrop(res.isGranted);
+            if (window.Sound) window.Sound.playBweiDrop(isGranted);
 
             const verdictEl = document.getElementById('bwei-verdict');
             const descEl = document.getElementById('bwei-desc');
@@ -931,20 +949,20 @@
             const l1 = document.getElementById('bwei-label-1');
             const l2 = document.getElementById('bwei-label-2');
 
-            if (res.details) {
-                if (b1) b1.className = `bwei-block bwei-left state-${res.details[0]}`;
-                if (b2) b2.className = `bwei-block bwei-right state-${res.details[1]}`;
-                if (l1) l1.textContent = res.details[0] === 'yang' ? '阳面（凸）' : '阴面（平）';
-                if (l2) l2.textContent = res.details[1] === 'yang' ? '阳面（凸）' : '阴面（平）';
+            if (details && details.length >= 2) {
+                if (b1) b1.className = `bwei-block bwei-left state-${details[0]}`;
+                if (b2) b2.className = `bwei-block bwei-right state-${details[1]}`;
+                if (l1) l1.textContent = details[0] === 'yang' ? '阳面（凸）' : '阴面（平）';
+                if (l2) l2.textContent = details[1] === 'yang' ? '阳面（凸）' : '阴面（平）';
             }
 
-            if (verdictEl) verdictEl.textContent = `【${res.result}】`;
-            if (descEl) descEl.textContent = res.description;
+            if (verdictEl) verdictEl.textContent = `【${result}】`;
+            if (descEl) descEl.textContent = description;
 
             if (btn) btn.disabled = false;
 
-            if (res.isGranted) {
-                if (window.FX) {
+            if (isGranted) {
+                if (window.FX && verdictEl) {
                     window.FX.flashHolyLight();
                     const rect = verdictEl.getBoundingClientRect();
                     window.FX.burstGold(rect.left + rect.width / 2, rect.top + rect.height / 2, 35);
@@ -954,7 +972,7 @@
                     this.showFortuneResult(AppState.currentFortune, true);
                 }, 1300);
             } else {
-                this.showToast(`${res.result}：${res.description}`, 2800);
+                this.showToast(`${result}：${description}`, 2800);
             }
         },
 
@@ -1252,7 +1270,7 @@
                 const dataUrl = canvas.toDataURL('image/png');
                 const titleStr = fortune.title || '灵签';
                 const shareDeity = AppState.currentFortuneTypeName || AppState.currentFortuneType?.name || fortune.type || '神明殿堂';
-                const shareText = `🎋【AI灵签 2.0 · 古法灵签】\n我在【${shareDeity}】求得：【${titleStr}】(${fortune.level || '吉'})\n\n📜 签诗：\n${fortune.poem || ''}\n\n心怀善念，所愿皆安！✨`;
+                const shareText = `🎋【东方玄学 2.0 · 古法灵签】\n我在【${shareDeity}】求得：【${titleStr}】(${fortune.level || '吉'})\n\n📜 签诗：\n${fortune.poem || ''}\n\n心怀善念，所愿皆安！✨`;
 
                 this.showShareModal(dataUrl, shareText, titleStr);
 
@@ -1998,7 +2016,7 @@
                 if (el && val !== undefined) el.value = val;
             };
 
-            setVal('cfg-brand-title', (s.brandTitle || 'AI灵签').replace(/AI好签/g, 'AI灵签'));
+            setVal('cfg-brand-title', (s.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学'));
             setVal('cfg-subtitle', s.subtitle);
             setVal('cfg-btn-draw', t.drawBtn);
             setVal('cfg-btn-bwei', t.bweiBtn);
@@ -2010,6 +2028,12 @@
             setVal('cfg-pro-daily-times', s.proDailyTimes);
             setVal('cfg-points-per-draw', s.pointsPerDraw);
             setVal('cfg-initial-points', s.initialUserPoints);
+
+            // 八字测算收费项目（流年大运、紫微斗数、取名能手）
+            const ps = config.paidServices || {};
+            setVal('inapp-paid-liunian-points', ps.liunian?.points ?? 20);
+            setVal('inapp-paid-ziwei-points', ps.ziwei?.points ?? 20);
+            setVal('inapp-paid-qiming-points', ps.qiming?.points ?? 30);
 
             // 指定管理员白名单 IDs
             const adminIds = config.adminConfig?.adminTelegramIds || [];
@@ -2187,10 +2211,20 @@
             const s = config.siteConfig || {};
             const t = config.uiTexts || {};
 
-            // 1. 品牌主副标题同步（强制保障 AI灵签 纯正品牌名）
-            const brandTitle = (s.brandTitle || 'AI灵签').replace(/AI好签/g, 'AI灵签');
+            // 1. 品牌主副标题同步（强制保障 东方玄学 纯正品牌名）
+            let brandTitle = (s.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
+            if (brandTitle.includes('东方玄学')) {
+                brandTitle = '东方玄学';
+            }
             document.querySelectorAll('.brand-title').forEach(el => el.textContent = brandTitle);
-            document.title = brandTitle;
+            document.title = `${brandTitle} 2.0 · 易道乾坤`;
+            if (s.brandCrystal) {
+                const crystal = s.brandCrystal.replace(/🔮/g, '☯️');
+                document.querySelectorAll('.brand-crystal').forEach(el => el.textContent = crystal);
+            }
+            if (s.brandBadge) {
+                document.querySelectorAll('.brand-badge').forEach(el => el.textContent = s.brandBadge.replace(/AI好签|AI灵签/g, '东方玄学'));
+            }
             if (s.subtitle) {
                 document.querySelectorAll('.brand-subtitle').forEach(el => el.textContent = s.subtitle);
             }
@@ -2348,11 +2382,13 @@
             });
         }
 
-        // 管理员悬浮球 & 底栏入口
+        // 管理员悬浮球 & 底栏入口 & 顶部快捷管理入口
         const adminFloatBtn = document.getElementById('admin-float-btn');
         if (adminFloatBtn) adminFloatBtn.addEventListener('click', () => UI.showAdminModal());
         const adminLoginTrigger = document.getElementById('admin-login-trigger');
         if (adminLoginTrigger) adminLoginTrigger.addEventListener('click', () => UI.showAdminModal());
+        const adminQuickBtn = document.getElementById('admin-quick-btn');
+        if (adminQuickBtn) adminQuickBtn.addEventListener('click', () => UI.showAdminModal());
         const adminCloseBtn = document.getElementById('admin-modal-close');
         if (adminCloseBtn) adminCloseBtn.addEventListener('click', () => UI.hideAdminModal());
 
@@ -2731,13 +2767,24 @@
                 const rawAdminIds = document.getElementById('cfg-admin-telegram-ids')?.value || '';
                 const parsedAdminIds = rawAdminIds.split(/[,，\s]+/).map(s => s.trim()).filter(Boolean);
 
+                const inappLiunian = parseInt(document.getElementById('inapp-paid-liunian-points')?.value) || 20;
+                const inappZiwei = parseInt(document.getElementById('inapp-paid-ziwei-points')?.value) || 20;
+                const inappQiming = parseInt(document.getElementById('inapp-paid-qiming-points')?.value) || 30;
+                const paidServices = {
+                    ...(AppState.config?.paidServices || {}),
+                    liunian: { ...(AppState.config?.paidServices?.liunian || {}), id: 'liunian', name: '流年大运', points: inappLiunian },
+                    ziwei: { ...(AppState.config?.paidServices?.ziwei || {}), id: 'ziwei', name: '紫微斗数', points: inappZiwei },
+                    qiming: { ...(AppState.config?.paidServices?.qiming || {}), id: 'qiming', name: '取名能手', points: inappQiming }
+                };
+
                 const res = await API.updateAdminConfig({
                     siteConfig: newSiteConfig,
                     fortuneTypeSettings: newSettings,
                     starsPackages: updatedStarsPackages,
                     adminConfig: {
                         adminTelegramIds: parsedAdminIds
-                    }
+                    },
+                    paidServices: paidServices
                 });
 
                 saveParamsBtn.disabled = false;

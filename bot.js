@@ -250,7 +250,7 @@ class TelegramBotManager {
             // 设置机器人左下角与快捷命令菜单
             await this.apiCall('setMyCommands', {
                 commands: [
-                    { command: 'start', description: '开启 AI灵签 & 乾坤灵签面板' },
+                    { command: 'start', description: '开启 东方玄学 & 乾坤灵签面板' },
                     { command: 'chouqian', description: '祈福求签（八大灵签）' },
                     { command: 'my', description: '查看我的功德档案与剩余次数' },
                     { command: 'daily', description: '每日祈福签到领功德积分' },
@@ -366,7 +366,7 @@ class TelegramBotManager {
                 [{ text: '📜 查看功德档案', callback_data: 'menu_profile' }]
             ];
             if (this.webAppUrl && this.webAppUrl.startsWith('https://')) {
-                keyboard.unshift([{ text: '🔮 进入 AI灵签 2.0 Mini App', web_app: { url: this.webAppUrl } }]);
+                keyboard.unshift([{ text: '☯️ 进入 东方玄学 2.0 Mini App', web_app: { url: this.webAppUrl } }]);
             }
 
             await this.sendMessage(chatId, successText, {
@@ -445,7 +445,7 @@ class TelegramBotManager {
 
         // 2. 指令：/start
         if (text.startsWith('/start')) {
-            const welcomeMsg = `<b>🙏 欢迎善信【${userName}】来到 AI灵签 2.0</b>\n\n` +
+            const welcomeMsg = `<b>🙏 欢迎善信【${userName}】来到 东方玄学 2.0</b>\n\n` +
                 `融合东方易经象数玄学与 AI 大模型智能推演。\n` +
                 `收录<b>观音、关帝、月老、土地公、黄大仙、文昌、财神、太岁</b>八方名签。\n\n` +
                 `✨ <b>您的当前缘分：</b>\n` +
@@ -493,7 +493,7 @@ class TelegramBotManager {
 
         // 8. 指令：/help, 帮助
         if (text.startsWith('/help') || text === '帮助') {
-            const helpMsg = `<b>📖 AI灵签 指引与道家规制</b>\n\n` +
+            const helpMsg = `<b>📖 东方玄学 指引与道家规制</b>\n\n` +
                 `• <b>求签方式</b>：点击签种或发送签种名称（如“关帝”、“月老”、“财神”）即可请签。\n` +
                 `• <b>古法掷筊</b>：抽取签木后，需以“一阴一阳之谓道”掷得圣筊方为应签。\n` +
                 `• <b>AI 大师解签</b>：获圣筊后，可针对事业、财运、姻缘、健康等指定提问，AI 宗师将为您深入剖析。\n` +
@@ -690,7 +690,7 @@ class TelegramBotManager {
         try {
             await this.apiCall('sendInvoice', {
                 chat_id: chatId,
-                title: `AI灵签 · ${pkg.name}`,
+                title: `东方玄学 · ${pkg.name}`,
                 description: pkg.description || `开通 ${pkg.name}`,
                 payload: payload,
                 currency: 'XTR',
@@ -1006,7 +1006,7 @@ class TelegramBotManager {
         const paidOrders = ordersData.filter(o => o.status === 'PAID');
         const totalStars = paidOrders.reduce((sum, o) => sum + (Number(o.starsAmount) || 0), 0);
 
-        const adminText = `👑 <b>【AI灵签 · 管理后台快捷控制台】</b>\n\n` +
+        const adminText = `👑 <b>【东方玄学 · 管理后台快捷控制台】</b>\n\n` +
             `尊敬的管理员 <b>${user.nickname || user.username || user.id}</b>：\n\n` +
             `📊 <b>系统实时运行概览：</b>\n` +
             `• 注册总缘主数：<b>${totalUsers} 位</b>\n` +
@@ -1051,7 +1051,7 @@ class TelegramBotManager {
 
         // 1. 导航菜单
         if (data === 'menu_start') {
-            await this.sendMessage(chatId, `<b>🙏 AI灵签 2.0 乾坤面板</b>\n请选择您要进行的祈福：`, {
+            await this.sendMessage(chatId, `<b>🙏 东方玄学 2.0 乾坤面板</b>\n请选择您要进行的祈福：`, {
                 reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
             });
             return;

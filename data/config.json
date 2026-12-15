@@ -7,16 +7,42 @@
     ]
   },
   "siteConfig": {
-    "brandTitle": "🔮 灵境玄学 · AI灵签与六维命理",
-    "brandBadge": "2.0 PRO",
-    "brandCrystal": "🔮",
-    "subtitle": "东方神算法道 · SBTI 六维人格 · 诚心感应",
+    "brandTitle": "东方玄学",
+    "brandBadge": "2.0",
+    "brandCrystal": "☯️",
+    "subtitle": "AI 智能解签 · 乾坤运转 · 诚心感应",
     "dailyFreeTimes": 8,
     "proDailyTimes": 20,
     "pointsPerDraw": 10,
     "pointsPerInterpretation": 20,
     "initialUserPoints": 50,
     "footerText": "☯️ 易道在心，福自我求 · 签诗旨在启迪慧思，顺应天时，行善必有余庆"
+  },
+  "paidServices": {
+    "liunian": {
+      "id": "liunian",
+      "name": "流年大运",
+      "points": 20,
+      "stars": 10,
+      "proFree": true,
+      "desc": "未来10年每年详细运势与大运流年深度详批"
+    },
+    "ziwei": {
+      "id": "ziwei",
+      "name": "紫微斗数",
+      "points": 20,
+      "stars": 10,
+      "proFree": true,
+      "desc": "命宫主星精准安盘与十二宫位全景详批"
+    },
+    "qiming": {
+      "id": "qiming",
+      "name": "取名能手",
+      "points": 30,
+      "stars": 15,
+      "proFree": true,
+      "desc": "八字五行平衡与三才五格数理智能起名"
+    }
   },
   "uiTexts": {
     "drawBtn": "🙏 诚心摇签",

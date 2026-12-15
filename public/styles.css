@@ -83,7 +83,7 @@ body {
     max-width: 580px;
     margin: 0 auto;
     min-height: 100vh;
-    padding: 16px 14px 48px;
+    padding: max(32px, calc(env(safe-area-inset-top, 0px) + 18px)) max(14px, env(safe-area-inset-right, 0px)) max(48px, calc(env(safe-area-inset-bottom, 0px) + 24px)) max(14px, env(safe-area-inset-left, 0px));
     position: relative;
     z-index: 1;
 }
@@ -566,7 +566,7 @@ body {
 
 .altar-badge {
     position: relative;
-    z-index: 40;
+    z-index: 50;
     display: inline-flex;
     padding: 6px 18px;
     border-radius: 20px;
@@ -575,7 +575,7 @@ body {
     font-weight: 700;
     font-size: 14px;
     border: 1px solid rgba(245, 158, 11, 0.45);
-    margin-bottom: 56px; /* 增加呼吸间距，杜绝出签后顶部遮挡叩拜求向文字 */
+    margin-bottom: 85px; /* 充足呼吸安全间距，彻底杜绝出签后顶部遮挡叩拜文字 */
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
@@ -615,11 +615,11 @@ body {
 /* 跃升破空展示神签（通用神圣道家灵签，不包含任何特定签种内容） */
 .destiny-stick {
     position: absolute;
-    bottom: 20px; /* 稳稳居于签筒上膛，绝不冲顶覆盖上方叩拜文字 */
+    bottom: 10px; /* 稳健居中，预留超过120px顶部安全高度，绝不冲顶覆盖叩拜胶囊 */
     left: 50%;
     transform: translateX(-50%) translateY(0);
     width: 66px;
-    height: 155px;
+    height: 148px;
     background: linear-gradient(180deg, #FFFDF5 0%, #FEF3C7 16%, #F59E0B 48%, #B45309 78%, #78350F 100%);
     border-radius: 12px 12px 8px 8px;
     box-shadow: 0 0 35px rgba(245, 158, 11, 0.9), 0 10px 25px rgba(0, 0, 0, 0.8);
@@ -1799,11 +1799,13 @@ body {
     background: rgba(255, 255, 255, 0.05);
 }
 
-/* ⚙️ 管理员悬浮球 */
+/* ⚙️ 管理员悬浮球与控制台入口 */
 .admin-float-btn {
-    display: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
     position: fixed;
-    bottom: 20px;
+    bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 12px));
     right: 20px;
     background: linear-gradient(135deg, #1E1B4B, #312E81);
     border: 1.5px solid #818CF8;
@@ -1816,6 +1818,40 @@ body {
     box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6), 0 0 12px rgba(129, 140, 248, 0.4);
     z-index: 9999;
     transition: all 0.3s ease;
+}
+
+.admin-quick-btn {
+    background: rgba(99, 102, 241, 0.22);
+    border: 1px solid rgba(129, 140, 248, 0.45);
+    color: #C7D2FE;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.admin-quick-btn:hover {
+    background: rgba(99, 102, 241, 0.45);
+    color: #FFFFFF;
+    border-color: #818CF8;
+}
+
+.admin-footer-trigger {
+    background: transparent;
+    border: 1px dashed rgba(245, 158, 11, 0.35);
+    color: #9CA3AF;
+    font-size: 11.5px;
+    padding: 4px 12px;
+    border-radius: 12px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.admin-footer-trigger:hover {
+    color: #FBBF24;
+    border-color: #F59E0B;
 }
 
 .admin-float-btn:hover {
