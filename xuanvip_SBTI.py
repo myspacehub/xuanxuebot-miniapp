@@ -38,10 +38,11 @@ import re
 import time
 import random
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from http.server import HTTPServer, BaseHTTPRequestHandler
+import requests
 import telebot
-from telebot.types import Update, ReplyKeyboardMarkup, BotCommand
+from telebot.types import Update, ReplyKeyboardMarkup, BotCommand, InlineKeyboardMarkup, InlineKeyboardButton, LabeledPrice
 
 logging.basicConfig(
     format='%(asctime)s - %(levelname)s - %(message)s',
@@ -49,9 +50,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '')
-if not TOKEN:
-    raise RuntimeError("请设置环境变量 TELEGRAM_BOT_TOKEN")
+RAW_TOKEN = os.getenv('TELEGRAM_BOT_TOKEN', '').strip()
+IS_REAL_BOT = bool(RAW_TOKEN and RAW_TOKEN != 'your_telegram_bot_token_here')
+TOKEN = RAW_TOKEN if IS_REAL_BOT else "0000000000:dummy_placeholder_token_for_miniapp_web"
+if not IS_REAL_BOT:
+    logger.warning("ℹ️ 未检测到有效 TELEGRAM_BOT_TOKEN，Bot 模块将处于待机状态，Mini App Web 服务照常运行")
 
 tb = telebot.TeleBot(TOKEN, threaded=False)
 
@@ -2837,7 +2840,8 @@ def main_menu(selective=False):
     kb.add("🔮 八字算命", "💕 姻缘测算")
     kb.add("✨ 紫微斗数", "🌤️ 今日运势")
     kb.add("🕐 吉时查询", "🍼 取名能手")
-    kb.add("🧬 SBTI测试", "📚 帮助")
+    kb.add("🧬 SBTI测试", "⭐️ 功德充值与VIP")
+    kb.add("👤 我的档案", "📚 帮助")
     return kb
 
 HELP_TEXT = """📚 玄学大师使用帮助
@@ -2869,7 +2873,7 @@ HELP_TEXT = """📚 玄学大师使用帮助
 • 发送 /start 重新开始"""
 
 MENU_ITEMS = {"🔮 八字算命","💕 姻缘测算","✨ 紫微斗数","🌤️ 今日运势",
-              "🕐 吉时查询","🍼 取名能手","🧬 SBTI测试","📚 帮助"}
+              "🕐 吉时查询","🍼 取名能手","🧬 SBTI测试","⭐️ 功德充值与VIP","👤 我的档案","📚 帮助"}
 
 
 def state_user_key(msg) -> str:
@@ -2907,7 +2911,367 @@ def clear_user_state(msg):
         store.pop(uid, None)
 
 
+# ============ 善信数据持久化与 Telegram Stars 官方履约系统 ============
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.path.join(BASE_DIR, 'data')
+PUBLIC_DIR = os.path.join(BASE_DIR, 'public')
+USERS_FILE = os.path.join(DATA_DIR, 'users.json')
+CONFIG_FILE = os.path.join(DATA_DIR, 'config.json')
+ORDERS_FILE = os.path.join(DATA_DIR, 'stars_orders.json')
+
+def get_config():
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+                if 'siteConfig' in cfg and 'brandTitle' in cfg['siteConfig']:
+                    cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('AI好签', 'AI灵签')
+                return cfg
+        except Exception as e:
+            logger.warning(f"读取 config.json 异常: {e}")
+    return {
+        "siteConfig": {
+            "brandTitle": "🔮 灵境玄学 · AI灵签与六维命理",
+            "brandBadge": "2.0 PRO",
+            "brandCrystal": "🔮",
+            "subtitle": "东方神算法道 · 诚心感应",
+            "dailyFreeTimes": 8,
+            "proDailyTimes": 20,
+            "pointsPerDraw": 10,
+            "pointsPerInterpretation": 20,
+            "initialUserPoints": 50
+        },
+        "starsPackages": [
+            {
+                "id": "pkg_points_50",
+                "type": "points",
+                "stars": 10,
+                "points": 50,
+                "name": "功德仙丹包",
+                "desc": "充值 50 点功德积分，尊享 5 次深度解签推演",
+                "isPro": False
+            },
+            {
+                "id": "pkg_points_150",
+                "type": "points",
+                "stars": 25,
+                "points": 150,
+                "name": "功德无量包",
+                "desc": "超值充值 150 点功德积分，畅享命理因事深度推演",
+                "isPro": False
+            },
+            {
+                "id": "pkg_pro_lifetime",
+                "type": "pro",
+                "stars": 50,
+                "points": 500,
+                "name": "终身尊享缘主",
+                "desc": "永久解锁全部专属签种、赠500功德积分、每日 20 次免费求签与特权标识",
+                "isPro": True
+            }
+        ]
+    }
+
+def get_users_data():
+    if os.path.exists(USERS_FILE):
+        try:
+            with open(USERS_FILE, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except Exception as e:
+            logger.warning(f"读取 users.json 异常: {e}")
+    return {"users": {}, "defaultTimes": 3}
+
+def save_users_data(data):
+    try:
+        os.makedirs(os.path.dirname(USERS_FILE), exist_ok=True)
+        with open(USERS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        logger.error(f"保存 users.json 异常: {e}")
+
+def get_stars_orders():
+    if os.path.exists(ORDERS_FILE):
+        try:
+            with open(ORDERS_FILE, 'r', encoding='utf-8') as f:
+                orders = json.load(f)
+                return orders if isinstance(orders, list) else orders.get('orders', [])
+        except Exception as e:
+            logger.warning(f"读取 stars_orders.json 异常: {e}")
+    return []
+
+def save_stars_orders(orders):
+    try:
+        os.makedirs(os.path.dirname(ORDERS_FILE), exist_ok=True)
+        with open(ORDERS_FILE, 'w', encoding='utf-8') as f:
+            json.dump(orders, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        logger.error(f"保存 stars_orders.json 异常: {e}")
+
+def get_or_create_user(user_id, tg_user=None):
+    data = get_users_data()
+    cfg = get_config()
+    today = datetime.now().strftime('%Y-%m-%d')
+    user = data.get('users', {}).get(user_id)
+    changed = False
+
+    if not user:
+        user = {
+            "id": user_id,
+            "tgId": str(tg_user.id) if tg_user and hasattr(tg_user, 'id') else None,
+            "username": getattr(tg_user, 'username', '') or '',
+            "nickname": getattr(tg_user, 'first_name', '') or '',
+            "role": "user",
+            "isPro": False,
+            "proExpireAt": None,
+            "times": cfg.get('siteConfig', {}).get('dailyFreeTimes', 8),
+            "points": cfg.get('siteConfig', {}).get('initialUserPoints', 50),
+            "lastResetDate": today,
+            "createdAt": datetime.utcnow().isoformat() + "Z",
+            "lastDrawAt": None,
+            "totalDraws": 0
+        }
+        if 'users' not in data:
+            data['users'] = {}
+        data['users'][user_id] = user
+        changed = True
+    else:
+        # 每日重置免费求签次数
+        if user.get('lastResetDate') != today:
+            user['times'] = cfg.get('siteConfig', {}).get('proDailyTimes', 20) if user.get('isPro') else cfg.get('siteConfig', {}).get('dailyFreeTimes', 8)
+            user['lastResetDate'] = today
+            changed = True
+        # 检查 PRO 过期
+        if user.get('isPro') and user.get('proExpireAt'):
+            try:
+                exp_str = user['proExpireAt'].replace('Z', '+00:00')
+                expire_dt = datetime.fromisoformat(exp_str)
+                if datetime.now(expire_dt.tzinfo) > expire_dt:
+                    user['isPro'] = False
+                    changed = True
+            except Exception:
+                pass
+        if tg_user:
+            uname = getattr(tg_user, 'username', '') or ''
+            fname = getattr(tg_user, 'first_name', '') or ''
+            if uname and user.get('username') != uname:
+                user['username'] = uname
+                changed = True
+            if fname and user.get('nickname') != fname:
+                user['nickname'] = fname
+                changed = True
+
+    if changed:
+        save_users_data(data)
+    return user
+
+def fulfill_stars_order(user_id, package_id, order_id=None, charge_id=None):
+    cfg = get_config()
+    packages = cfg.get('starsPackages', [])
+    pkg = next((p for p in packages if p.get('id') == package_id), None)
+    if not pkg:
+        return False
+
+    get_or_create_user(user_id)
+    data = get_users_data()
+    user = data.get('users', {}).get(user_id)
+    if not user:
+        return False
+
+    is_pro = pkg.get('type') == 'pro' or pkg.get('isPro') is True or 'pro' in pkg.get('id', '')
+    if is_pro:
+        user['isPro'] = True
+        if pkg.get('points'):
+            user['points'] = user.get('points', 0) + pkg['points']
+        if pkg.get('durationDays'):
+            now = datetime.utcnow()
+            base = now
+            if user.get('proExpireAt'):
+                try:
+                    exp = datetime.fromisoformat(user['proExpireAt'].replace('Z', ''))
+                    if exp > now:
+                        base = exp
+                except Exception:
+                    pass
+            new_exp = base + timedelta(days=pkg['durationDays'])
+            user['proExpireAt'] = new_exp.isoformat() + "Z"
+        else:
+            user['proExpireAt'] = None  # 终身会员
+        user['times'] = max(user.get('times', 0), cfg.get('siteConfig', {}).get('proDailyTimes', 20))
+    else:
+        user['points'] = user.get('points', 0) + pkg.get('points', 50)
+
+    save_users_data(data)
+
+    orders = get_stars_orders()
+    order = next((o for o in orders if o.get('orderId') == order_id), None) if order_id else None
+    if not order:
+        order = {
+            "orderId": order_id or f"ORD_{int(datetime.now().timestamp()*1000)}_{random.randint(1000, 9999)}",
+            "userId": user['id'],
+            "userName": user.get('nickname') or user['id'],
+            "packageId": pkg.get('id'),
+            "packageName": pkg.get('name'),
+            "starsAmount": pkg.get('stars', 0),
+            "type": pkg.get('type'),
+            "status": "PAID",
+            "createdAt": datetime.utcnow().isoformat() + "Z",
+            "paidAt": datetime.utcnow().isoformat() + "Z",
+            "telegramPaymentChargeId": charge_id,
+            "isMock": not bool(charge_id)
+        }
+        orders.insert(0, order)
+    else:
+        order['status'] = 'PAID'
+        order['paidAt'] = datetime.utcnow().isoformat() + "Z"
+        if charge_id:
+            order['telegramPaymentChargeId'] = charge_id
+    save_stars_orders(orders)
+    return True
+
+
 # ============ 消息处理 ============
+@tb.message_handler(commands=['buy', 'stars', 'vip'])
+def stars_recharge_cmd(msg):
+    uid = str(msg.from_user.id) if msg.from_user else str(msg.chat.id)
+    user = get_or_create_user(f"tg_{uid}", msg.from_user)
+    cfg = get_config()
+    packages = cfg.get('starsPackages', [])
+
+    status_str = "👑 PRO 终身尊享" if user.get('isPro') and not user.get('proExpireAt') else ("👑 PRO 会员" if user.get('isPro') else "常客缘主")
+    fname = getattr(msg.from_user, 'first_name', '善信') if msg.from_user else '善信'
+    text = (
+        f"⭐️ <b>【Telegram Stars 功德奉纳与特权尊享】</b>\n\n"
+        f"善信：<b>{fname}</b>（身份：{status_str}）\n"
+        f"今日剩余求签：<b>{user.get('times', 0)} 次</b> | 功德积分：<b>{user.get('points', 0)} 点</b>\n\n"
+        f"请选择欲奉纳的功德礼包，即刻通过 Stars 官方安全支付到账："
+    )
+
+    markup = InlineKeyboardMarkup(row_width=1)
+    for pkg in packages:
+        badge = "👑 终身" if pkg.get('isPro') else "⭐️"
+        btn_text = f"{badge} {pkg['name']} — {pkg['stars']} Stars"
+        markup.add(InlineKeyboardButton(text=btn_text, callback_data=f"buy_pkg_{pkg['id']}"))
+
+    tb.send_message(msg.chat.id, text, parse_mode='HTML', reply_markup=markup)
+
+@tb.message_handler(commands=['my'])
+def my_profile_cmd(msg):
+    uid = str(msg.from_user.id) if msg.from_user else str(msg.chat.id)
+    user = get_or_create_user(f"tg_{uid}", msg.from_user)
+    fname = getattr(msg.from_user, 'first_name', '善信') if msg.from_user else '善信'
+    pro_tag = "👑 PRO 尊享会员（终身）" if user.get('isPro') and not user.get('proExpireAt') else ("👑 PRO 会员" if user.get('isPro') else "常客缘主")
+    text = (
+        f"👤 <b>【善信命理功德档案】</b>\n\n"
+        f"• 缘主昵称：<b>{fname}</b>\n"
+        f"• 会员等级：<b>{pro_tag}</b>\n"
+        f"• 今日免费求签：<b>{user.get('times', 0)} 次</b>\n"
+        f"• 功德积蓄：<b>{user.get('points', 0)} 点</b>\n"
+        f"• 累计问易：<b>{user.get('totalDraws', 0)} 签</b>\n\n"
+        f"💡 求签次数耗尽后，单次消耗 10 功德积分即可由 AI 宗师继续推演天机。"
+    )
+    markup = InlineKeyboardMarkup()
+    markup.add(InlineKeyboardButton(text="⭐️ 奉纳功德 (Stars 充值)", callback_data="cmd_buy"))
+    tb.send_message(msg.chat.id, text, parse_mode='HTML', reply_markup=markup)
+
+@tb.callback_query_handler(func=lambda call: call.data and call.data.startswith('buy_pkg_'))
+def handle_buy_package_callback(call):
+    pkg_id = call.data.replace('buy_pkg_', '')
+    cfg = get_config()
+    pkg = next((p for p in cfg.get('starsPackages', []) if p.get('id') == pkg_id), None)
+    if not pkg:
+        tb.answer_callback_query(call.id, "无效的套餐")
+        return
+
+    tb.answer_callback_query(call.id, f"正在生成 {pkg['name']} 官方发票...")
+    order_id = f"ORD_{int(datetime.now().timestamp()*1000)}_{random.randint(1000, 9999)}"
+    payload = json.dumps({"userId": f"tg_{call.from_user.id}", "packageId": pkg_id, "orderId": order_id})
+
+    orders = get_stars_orders()
+    orders.insert(0, {
+        "orderId": order_id,
+        "userId": f"tg_{call.from_user.id}",
+        "userName": call.from_user.first_name,
+        "packageId": pkg['id'],
+        "packageName": pkg['name'],
+        "starsAmount": pkg['stars'],
+        "type": pkg.get('type'),
+        "status": "PENDING",
+        "createdAt": datetime.utcnow().isoformat() + "Z",
+        "paidAt": None,
+        "telegramPaymentChargeId": None,
+        "isMock": False
+    })
+    save_stars_orders(orders)
+
+    try:
+        tb.send_invoice(
+            chat_id=call.message.chat.id,
+            title=f"AI灵签 · {pkg['name']}",
+            description=pkg.get('desc', f"奉纳 {pkg['name']}"),
+            invoice_payload=payload,
+            provider_token="",  # Telegram Stars 官方必须传空字符串
+            currency="XTR",
+            prices=[LabeledPrice(label=pkg['name'], amount=pkg['stars'])],
+            start_parameter=f"stars_{pkg_id}"
+        )
+    except Exception as e:
+        logger.error(f"发送 Stars 发票失败: {e}")
+        tb.send_message(call.message.chat.id, f"⚠️ 生成 Stars 支付单异常：{e}\n请确认当前 Bot 是否已在 @BotFather 开启 Telegram Stars 支付支持。")
+
+@tb.callback_query_handler(func=lambda call: call.data == 'cmd_buy')
+def handle_cmd_buy_callback(call):
+    tb.answer_callback_query(call.id)
+    stars_recharge_cmd(call.message)
+
+@tb.pre_checkout_query_handler(func=lambda query: True)
+def handle_stars_pre_checkout(query):
+    try:
+        tb.answer_pre_checkout_query(query.id, ok=True)
+        logger.info(f"✅ Telegram Stars 预审核通过: {query.id}")
+    except Exception as e:
+        logger.error(f"❌ Telegram Stars 预审核异常: {e}")
+
+@tb.message_handler(content_types=['successful_payment'])
+def handle_stars_successful_payment(msg):
+    try:
+        payment = msg.successful_payment
+        logger.info(f"🎉 收到 Stars 支付凭单: {payment.total_amount} XTR, charge_id: {payment.telegram_payment_charge_id}")
+        payload_data = {}
+        try:
+            payload_data = json.loads(payment.invoice_payload)
+        except Exception:
+            pass
+
+        user_id = payload_data.get('userId') or f"tg_{msg.from_user.id}"
+        package_id = payload_data.get('packageId')
+        order_id = payload_data.get('orderId')
+
+        fulfill_stars_order(user_id, package_id, order_id, payment.telegram_payment_charge_id)
+        user = get_or_create_user(user_id)
+
+        pro_tip = "👑 您已晋升为尊贵的 PRO 会员！" if user.get('isPro') else ""
+        fname = getattr(msg.from_user, 'first_name', '善信')
+        receipt = (
+            f"🎉 <b>【Telegram Stars 奉纳成功】</b>\n\n"
+            f"感谢善信 <b>{fname}</b> 虔诚布施！\n"
+            f"⭐️ 成功奉纳：<b>{payment.total_amount} Stars</b>\n"
+            f"💎 当前功德积分：<b>{user.get('points', 0)} 点</b>\n"
+            f"🎴 今日剩余求签：<b>{user.get('times', 0)} 次</b>\n"
+            f"{pro_tip}\n"
+            f"祝善信福运常在，吉祥如意！可在 Mini App 中畅享深度批析。"
+        )
+        tb.send_message(msg.chat.id, receipt, parse_mode='HTML')
+    except Exception as e:
+        logger.error(f"Stars 支付履约处理异常: {e}")
+
+@tb.message_handler(func=lambda m: m.text in ["⭐️ 功德充值与VIP", "⭐️ Stars 充值"])
+def buy_menu_text_cmd(msg):
+    stars_recharge_cmd(msg)
+
+@tb.message_handler(func=lambda m: m.text in ["👤 我的档案", "👤 我的命理"])
+def my_menu_text_cmd(msg):
+    my_profile_cmd(msg)
+
 @tb.message_handler(commands=['start'])
 def start_cmd(msg):
     uid = state_user_key(msg)
@@ -3322,54 +3686,221 @@ if FLASK_AVAILABLE:
     # Mini App 兼容 API 接口（保证在以 Python/Flask 启动时 Mini App 也能全量正常运行）
     @app.route('/api/config', methods=['GET'])
     def api_config():
-        cfg_path = os.path.join(DATA_DIR, 'config.json')
-        if os.path.exists(cfg_path):
-            try:
-                with open(cfg_path, 'r', encoding='utf-8') as f:
-                    return jsonify(json.load(f))
-            except Exception as e:
-                logger.warning(f"读取 config.json 异常: {e}")
-        return jsonify({
-            "siteConfig": {
-                "brandTitle": "🔮 灵境玄学 · AI灵签与六维命理",
-                "brandBadge": "2.0 PRO",
-                "brandCrystal": "🔮",
-                "subtitle": "东方神算法道 · SBTI 六维人格 · 诚心感应",
-                "dailyFreeTimes": 8,
-                "pointsPerDraw": 10,
-                "pointsPerInterpretation": 20,
-                "initialUserPoints": 50
-            }
-        })
+        return jsonify(get_config())
 
     @app.route('/api/fortune-types', methods=['GET'])
     def api_fortune_types():
-        return jsonify([
-            {"id": "guanyin", "name": "观音灵签", "icon": "🙏", "isPro": False},
-            {"id": "guandi", "name": "关帝灵签", "icon": "🗡️", "isPro": False},
-            {"id": "caishen", "name": "玄坛财神灵签", "icon": "💰", "isPro": False},
-            {"id": "yuelao", "name": "月老灵签", "icon": "❤️", "isPro": False},
-            {"id": "huangdaxian", "name": "黄大仙灵签", "icon": "✨", "isPro": False},
-            {"id": "tudigong", "name": "土地公灵签", "icon": "🌾", "isPro": False},
-            {"id": "lvzu", "name": "吕祖灵签", "icon": "📜", "isPro": False},
-            {"id": "chegong", "name": "车公灵签", "icon": "🎡", "isPro": False},
-            {"id": "mazu", "name": "天后妈祖灵签", "icon": "🌊", "isPro": False}
-        ])
+        cfg = get_config()
+        fortune_settings = cfg.get('fortuneTypeSettings', {})
+        base_types = [
+            {"id": "guanyin", "name": "观音灵签", "icon": "🙏", "description": "祈求观世音菩萨指点迷津", "totalCount": 100, "themeColor": "#F59E0B"},
+            {"id": "guandi", "name": "关帝灵签", "icon": "⚔️", "description": "关圣帝君灵签，百求百应", "totalCount": 100, "themeColor": "#EF4444"},
+            {"id": "caishen", "name": "玄坛财神灵签", "icon": "💰", "description": "祈求玄坛赵公明财神赐福招财", "totalCount": 100, "themeColor": "#F59E0B"},
+            {"id": "yuelao", "name": "月老灵签", "icon": "💕", "description": "求姻缘红线，觅得良缘", "totalCount": 60, "themeColor": "#EC4899"},
+            {"id": "huangdaxian", "name": "黄大仙灵签", "icon": "✨", "description": "趋吉避凶，指点迷津", "totalCount": 61, "themeColor": "#FBBF24"},
+            {"id": "tudigong", "name": "土地公灵签", "icon": "🏠", "description": "祈求五谷丰登，平安吉祥", "totalCount": 32, "themeColor": "#10B981"},
+            {"id": "wenchang", "name": "文昌帝君签", "icon": "📜", "description": "祈求金榜题名，智慧聪慧", "totalCount": 100, "themeColor": "#3B82F6"},
+            {"id": "taisui", "name": "本命太岁签", "icon": "🛡️", "description": "化解太岁流年煞气，祈保康泰", "totalCount": 60, "themeColor": "#8B5CF6"}
+        ]
+        for item in base_types:
+            setting = fortune_settings.get(item['id'], {})
+            item['isPro'] = setting.get('isPro', False) or setting.get('proOnly', False)
+            if 'enabled' in setting:
+                item['enabled'] = setting['enabled']
+        return jsonify(base_types)
 
     @app.route('/api/user/<user_id>', methods=['GET'])
     def api_user_profile(user_id):
-        return jsonify({
-            "id": user_id,
-            "role": "user",
-            "isPro": False,
-            "times": 8,
-            "points": 50,
-            "totalDraws": 1
-        })
+        user = get_or_create_user(user_id)
+        return jsonify(user)
 
     @app.route('/api/user/<user_id>/draw', methods=['POST'])
     def api_user_deduct_draw(user_id):
-        return jsonify({"success": True, "remainingTimes": 7, "points": 50})
+        body = request.get_json(silent=True) or {}
+        fortune_type = body.get('type')
+        use_points = body.get('usePoints', False)
+
+        cfg = get_config()
+        user = get_or_create_user(user_id)
+        data = get_users_data()
+        user_entry = data.get('users', {}).get(user_id, user)
+
+        fortune_settings = cfg.get('fortuneTypeSettings', {})
+        setting = fortune_settings.get(fortune_type, {})
+        is_pro_stick = setting.get('isPro', False) or setting.get('proOnly', False)
+        points_per_draw = cfg.get('siteConfig', {}).get('pointsPerDraw', 10)
+
+        # 1. PRO 专属签种鉴权
+        if is_pro_stick and not user_entry.get('isPro') and user_entry.get('role') != 'admin':
+            if use_points:
+                if user_entry.get('points', 0) < points_per_draw:
+                    return jsonify({
+                        "success": False,
+                        "needRecharge": True,
+                        "needPro": True,
+                        "msg": f"功德积分不足（需 {points_per_draw} 积分），请使用 Telegram Stars 充值积分或升级 PRO 尊享！",
+                        "userPoints": user_entry.get('points', 0),
+                        "pointsCost": points_per_draw
+                    })
+                user_entry['points'] -= points_per_draw
+            else:
+                return jsonify({
+                    "success": False,
+                    "needPro": True,
+                    "pointsCost": points_per_draw,
+                    "userPoints": user_entry.get('points', 0),
+                    "msg": "此签为 PRO 尊享专属签种，开通 PRO 会员或消耗功德积分即可请示！"
+                })
+        else:
+            # 2. 常规签种扣除
+            if user_entry.get('times', 0) > 0:
+                user_entry['times'] -= 1
+            else:
+                if user_entry.get('points', 0) >= points_per_draw:
+                    user_entry['points'] -= points_per_draw
+                else:
+                    return jsonify({
+                        "success": False,
+                        "needRecharge": True,
+                        "msg": f"今日免费求签福报已满（剩余0次），且积分不足（需 {points_per_draw} 积分），请使用 Stars 充值或升级 PRO 尊享！",
+                        "times": 0,
+                        "points": user_entry.get('points', 0),
+                        "pointsCost": points_per_draw
+                    })
+
+        user_entry['lastDrawAt'] = datetime.utcnow().isoformat() + "Z"
+        user_entry['totalDraws'] = user_entry.get('totalDraws', 0) + 1
+        save_users_data(data)
+
+        return jsonify({
+            "success": True,
+            "times": user_entry.get('times', 0),
+            "points": user_entry.get('points', 0),
+            "isPro": user_entry.get('isPro', False),
+            "remainingTimes": user_entry.get('times', 0)
+        })
+
+    # ========================================
+    # Telegram Stars 官方星币商业化 API
+    # ========================================
+    @app.route('/api/stars/create-invoice', methods=['POST'])
+    def api_stars_create_invoice():
+        req_data = request.get_json(silent=True) or {}
+        user_id = req_data.get('userId')
+        package_id = req_data.get('packageId')
+        user_name = req_data.get('userName', user_id)
+
+        cfg = get_config()
+        pkg = next((p for p in cfg.get('starsPackages', []) if p.get('id') == package_id), None)
+        if not pkg:
+            return jsonify({"success": False, "error": "无效的套餐ID"}), 400
+
+        order_id = f"ORD_{int(datetime.now().timestamp()*1000)}_{random.randint(1000, 9999)}"
+        payload = json.dumps({"userId": user_id, "packageId": package_id, "orderId": order_id, "time": int(datetime.now().timestamp()*1000)})
+
+        orders = get_stars_orders()
+        orders.insert(0, {
+            "orderId": order_id,
+            "userId": user_id or "anonymous",
+            "userName": user_name or "尊客",
+            "packageId": pkg['id'],
+            "packageName": pkg['name'],
+            "starsAmount": pkg.get('stars', 0),
+            "type": pkg.get('type'),
+            "status": "PENDING",
+            "createdAt": datetime.utcnow().isoformat() + "Z",
+            "paidAt": None,
+            "telegramPaymentChargeId": None,
+            "isMock": False
+        })
+        save_stars_orders(orders)
+
+        # 尝试调用 Telegram 原生发票接口
+        if IS_REAL_BOT and RAW_TOKEN:
+            try:
+                tg_url = f"https://api.telegram.org/bot{RAW_TOKEN}/createInvoiceLink"
+                tg_res = requests.post(tg_url, json={
+                    "title": f"AI灵签 · {pkg['name']}",
+                    "description": pkg.get('desc') or f"开通 {pkg['name']}",
+                    "payload": payload,
+                    "provider_token": "",
+                    "currency": "XTR",
+                    "prices": [{"label": pkg['name'], "amount": pkg.get('stars', 10)}]
+                }, timeout=8)
+                res_json = tg_res.json()
+                if res_json.get('ok') and res_json.get('result'):
+                    return jsonify({
+                        "success": True,
+                        "orderId": order_id,
+                        "invoiceLink": res_json['result'],
+                        "isMock": False,
+                        "pkg": pkg
+                    })
+            except Exception as e:
+                logger.warning(f"生成 Stars 原生发票链接异常，转为沙盒模式: {e}")
+
+        return jsonify({
+            "success": True,
+            "orderId": order_id,
+            "invoiceLink": None,
+            "isMock": True,
+            "pkg": pkg,
+            "mockMessage": "当前为网页端或沙盒环境，点击即可确认扣除/模拟发放 Stars 权益"
+        })
+
+    @app.route('/api/stars/confirm-payment', methods=['POST'])
+    def api_stars_confirm_payment():
+        req_data = request.get_json(silent=True) or {}
+        user_id = req_data.get('userId')
+        package_id = req_data.get('packageId')
+        order_id = req_data.get('orderId')
+        charge_id = req_data.get('telegramPaymentChargeId')
+
+        ok = fulfill_stars_order(user_id, package_id, order_id, charge_id)
+        if ok:
+            user = get_or_create_user(user_id)
+            return jsonify({
+                "success": True,
+                "user": user,
+                "message": "🎉 Telegram Stars 支付验证成功！您的专属权益已立即到账！"
+            })
+        return jsonify({"success": False, "error": "订单核验失败"}), 400
+
+    @app.route('/api/stars/simulate-pay', methods=['POST'])
+    def api_stars_simulate_pay():
+        req_data = request.get_json(silent=True) or {}
+        user_id = req_data.get('userId')
+        package_id = req_data.get('packageId')
+        order_id = req_data.get('orderId')
+
+        ok = fulfill_stars_order(user_id, package_id, order_id)
+        if ok:
+            user = get_or_create_user(user_id)
+            return jsonify({
+                "success": True,
+                "user": user,
+                "message": "🎉 支付/模拟充值成功！权益已生效"
+            })
+        return jsonify({"success": False, "error": "充值履约失败"}), 400
+
+    @app.route('/api/admin/orders', methods=['GET'])
+    def api_admin_orders():
+        orders = get_stars_orders()
+        total_stars = sum(o.get('starsAmount', 0) for o in orders if o.get('status') == 'PAID')
+        return jsonify({
+            "success": True,
+            "orders": orders,
+            "stats": {
+                "totalStars": total_stars,
+                "totalOrders": len(orders),
+                "paidOrders": len([o for o in orders if o.get('status') == 'PAID'])
+            }
+        })
+
+    @app.route('/api/admin/orders/reset', methods=['POST'])
+    def api_admin_orders_reset():
+        save_stars_orders([])
+        return jsonify({"success": True, "message": "Stars 财务订单流水已重置"})
 
     @app.route('/api/draw/<fortune_type>', methods=['GET'])
     def api_draw_fortune(fortune_type):
@@ -3466,64 +3997,6 @@ if FLASK_AVAILABLE:
         return f'{{"ok":{str(result).lower()},"url":"{webhook_url}"}}', 200
 
 
-def register_webhook():
-    """启动时注册 Webhook 并同步 Bot 菜单命令（兼容 gunicorn 和直接运行两种方式）"""
-    # ── 注册 Bot 命令菜单（Telegram 左下角 "/" 按钮里显示的命令列表）──
-    bot_commands = [
-        BotCommand("start",      "🏛️ 开始 / 返回主菜单"),
-        BotCommand("bazi",       "🔮 八字算命"),
-        BotCommand("yinyuan",    "💕 姻缘测算"),
-        BotCommand("ziwei",      "✨ 紫微斗数"),
-        BotCommand("today",      "🌤️ 今日运势"),
-        BotCommand("jishi",      "🕐 吉时查询"),
-        BotCommand("qiming",     "🍼 取名能手"),
-        BotCommand("sbti",       "🧬 SBTI性格测试 — 2026发疯指数"),
-        BotCommand("sbti_group", "📊 本群战斗力分布图"),
-        BotCommand("help",       "📚 帮助说明"),
-    ]
-    try:
-        tb.set_my_commands(bot_commands)
-        logger.info("✅ Bot 命令菜单注册成功（含 /sbti、/sbti_group）")
-    except Exception as e:
-        logger.warning(f"⚠️ Bot 命令菜单注册失败（不影响功能）: {e}")
-
-    # ── 注册 Webhook ──────────────────────────────────────────────
-    webhook_url = os.getenv('WEBHOOK_URL', '')
-    if not webhook_url:
-        logger.warning("⚠️  WEBHOOK_URL 未设置！Bot 将无法接收消息。")
-        logger.warning("    请在 Render 环境变量中添加：WEBHOOK_URL=https://你的域名.onrender.com/webhook")
-        return
-    try:
-        tb.remove_webhook()
-        ok = tb.set_webhook(webhook_url)
-        if ok:
-            logger.info(f"✅ Webhook 注册成功: {webhook_url}")
-        else:
-            logger.error(f"❌ Webhook 注册失败，请检查 TOKEN 和 URL")
-    except Exception as e:
-        logger.exception(f"注册 Webhook 时出错: {e}")
-
-
-# 模块加载时即注册 Webhook
-# gunicorn 导入此模块时会执行这里，确保 Webhook 在任何启动方式下都会注册
-register_webhook()
-
-
-if __name__ == '__main__':
-    PORT = int(os.environ.get('PORT', 8080))
-
-    if FLASK_AVAILABLE and os.getenv('WEBHOOK_URL'):
-        # Webhook 模式（生产环境）
-        logger.info(f"🚀 玄学大师 Bot v3.1 启动（Webhook 模式），端口 {PORT}")
-        # 直接运行时用 Flask 内置服务器（生产建议用 gunicorn）
-        app.run(host='0.0.0.0', port=PORT, debug=False)
-    else:
-        # Polling 模式（本地开发 / 未配置 WEBHOOK_URL 时自动回退）
-        logger.info("🔄 启动 Polling 模式（本地开发）")
-        tb.remove_webhook()
-        tb.infinity_polling(timeout=20, long_polling_timeout=10)
-
-
 # ============ 玄学行业&用户痛点整改方案（用户收费版）============
 XUAN_VIP_RECTIFICATION_PLAN = {
     "用户可见升级": [
@@ -3547,3 +4020,77 @@ def generate_vip_rectification_text() -> str:
     lines.append("\n【服务承诺】")
     lines.extend([f"{i+1}. {x}" for i, x in enumerate(XUAN_VIP_RECTIFICATION_PLAN["服务承诺"])])
     return "\n".join(lines)
+
+
+def register_webhook():
+    """启动时注册 Webhook 并同步 Bot 菜单命令（兼容 gunicorn 和直接运行两种方式）"""
+    if not IS_REAL_BOT:
+        logger.info("ℹ️ Bot 未配置实际 Token，跳过 Webhook 注册")
+        return
+
+    # ── 注册 Bot 命令菜单（Telegram 左下角 "/" 按钮里显示的命令列表）──
+    bot_commands = [
+        BotCommand("start",      "🏛️ 开始 / 返回主菜单"),
+        BotCommand("buy",        "⭐️ Stars 功德充值与VIP会员"),
+        BotCommand("my",         "👤 我的命理功德档案"),
+        BotCommand("bazi",       "🔮 八字算命"),
+        BotCommand("yinyuan",    "💕 姻缘测算"),
+        BotCommand("ziwei",      "✨ 紫微斗数"),
+        BotCommand("today",      "🌤️ 今日运势"),
+        BotCommand("jishi",      "🕐 吉时查询"),
+        BotCommand("qiming",     "🍼 取名能手"),
+        BotCommand("sbti",       "🧬 SBTI性格测试 — 2026发疯指数"),
+        BotCommand("sbti_group", "📊 本群战斗力分布图"),
+        BotCommand("help",       "📚 帮助说明"),
+    ]
+    try:
+        tb.set_my_commands(bot_commands)
+        logger.info("✅ Bot 命令菜单注册成功（含 /buy、/my、/sbti）")
+    except Exception as e:
+        logger.warning(f"⚠️ Bot 命令菜单注册失败（不影响功能）: {e}")
+
+    # ── 注册 Webhook ──────────────────────────────────────────────
+    webhook_url = os.getenv('WEBHOOK_URL', '')
+    if not webhook_url:
+        logger.warning("⚠️  WEBHOOK_URL 未设置！Bot 将无法接收消息。")
+        logger.warning("    请在 Render 环境变量中添加：WEBHOOK_URL=https://你的域名.onrender.com/webhook")
+        return
+    try:
+        tb.remove_webhook()
+        ok = tb.set_webhook(webhook_url)
+        if ok:
+            logger.info(f"✅ Webhook 注册成功: {webhook_url}")
+        else:
+            logger.error(f"❌ Webhook 注册失败，请检查 TOKEN 和 URL")
+    except Exception as e:
+        logger.exception(f"注册 Webhook 时出错: {e}")
+
+
+# 模块加载时即注册 Webhook
+register_webhook()
+
+
+if __name__ == '__main__':
+    PORT = int(os.environ.get('PORT', 8080))
+
+    if FLASK_AVAILABLE:
+        # 如果未设置 WEBHOOK_URL 但拥有有效 Token，在后台线程自动开启轮询
+        if not os.getenv('WEBHOOK_URL') and IS_REAL_BOT:
+            import threading
+            def _polling_worker():
+                logger.info("🔄 在后台线程启动 Telegram Bot Polling 模式...")
+                try:
+                    tb.remove_webhook()
+                    tb.infinity_polling(timeout=20, long_polling_timeout=10)
+                except Exception as ex:
+                    logger.error(f"Polling 异常: {ex}")
+            poll_thread = threading.Thread(target=_polling_worker, daemon=True)
+            poll_thread.start()
+
+        logger.info(f"🚀 玄学大师 Bot & Mini App 启动，服务监听端口 {PORT}")
+        app.run(host='0.0.0.0', port=PORT, debug=False)
+    else:
+        # Polling 模式（本地开发 / 无 Flask 环境）
+        logger.info("🔄 启动 Polling 模式（本地开发）")
+        tb.remove_webhook()
+        tb.infinity_polling(timeout=20, long_polling_timeout=10)

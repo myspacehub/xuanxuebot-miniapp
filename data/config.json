@@ -97,6 +97,7 @@
   "starsPackages": [
     {
       "id": "pkg_points_50",
+      "type": "points",
       "stars": 10,
       "points": 50,
       "name": "功德仙丹包",
@@ -105,6 +106,7 @@
     },
     {
       "id": "pkg_points_150",
+      "type": "points",
       "stars": 25,
       "points": 150,
       "name": "功德无量包",
@@ -113,10 +115,11 @@
     },
     {
       "id": "pkg_pro_lifetime",
+      "type": "pro",
       "stars": 50,
       "points": 500,
       "name": "终身尊享缘主",
-      "desc": "永久解锁全部专属签种、每日 20 次免费求签与特权标识",
+      "desc": "永久解锁全部专属签种、赠500功德积分、每日 20 次免费求签与特权标识",
       "isPro": true
     }
   ]

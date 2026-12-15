@@ -1143,12 +1143,12 @@
                             <div class="vermilion-seal">道法自然</div>
                         </div>
 
-                        <!-- 灵签殿堂与签号签级（牌匾横额防折行一体化对齐） -->
-                        <div class="scroll-fortune-heading">
-                            <div class="scroll-fortune-deity">✦ ${deityName} ✦</div>
-                            <div class="scroll-fortune-plaque-row">
-                                <span class="scroll-fortune-title-large" style="font-size: ${titleFontSize};">【${rawTitle}】</span>
-                                <span class="scroll-fortune-badge-red">${fortune.level || '吉'}</span>
+                        <!-- 灵签殿堂与签号签级（牌匾横额防折行一体化对齐，纯墨深黑不发灰） -->
+                        <div class="scroll-fortune-heading" style="text-align: center; margin-bottom: 12px;">
+                            <div class="scroll-fortune-deity" style="font-size: 13.5px; font-weight: 800; color: #854D0E !important; letter-spacing: 1.5px; margin-bottom: 6px;">✦ ${deityName} ✦</div>
+                            <div class="scroll-fortune-plaque-row" style="display: inline-block; text-align: center; white-space: nowrap; background: #FFFDF9 !important; border: 2px solid #854D0E !important; padding: 6px 14px; border-radius: 8px; box-shadow: 0 3px 8px rgba(133, 77, 14, 0.2); max-width: 96%; vertical-align: middle;">
+                                <span class="scroll-fortune-title-large" style="font-size: ${titleFontSize}; font-weight: 900 !important; color: #0A0502 !important; -webkit-text-fill-color: #0A0502 !important; letter-spacing: 1.2px; white-space: nowrap; word-break: keep-all; line-height: 1.2; text-shadow: none !important; opacity: 1 !important; display: inline-block; vertical-align: middle;">【${rawTitle}】</span>
+                                <span class="scroll-fortune-badge-red" style="background-color: #B91C1C !important; background: #B91C1C !important; color: #FFFFFF !important; -webkit-text-fill-color: #FFFFFF !important; font-size: 12px !important; font-weight: 900 !important; padding: 3px 9px !important; border-radius: 4px !important; letter-spacing: 1px; box-shadow: 0 2px 5px rgba(185, 28, 28, 0.5) !important; border: 1.5px solid #7F1D1D !important; white-space: nowrap; word-break: keep-all; opacity: 1 !important; display: inline-block; vertical-align: middle; margin-left: 8px;">${fortune.level || '吉'}</span>
                             </div>
                         </div>
 
@@ -1537,16 +1537,17 @@
             } catch (e) {}
 
             const packages = AppState.config?.starsPackages || [
-                { id: "pro_month", name: "30天 PRO 尊享会员", stars: 50, type: "pro", durationDays: 30, description: "全签种解锁 + 每日20次求签额度、AI宗师深度精批" },
-                { id: "points_100", name: "100 功德积分", stars: 15, type: "points", points: 100, description: "用于求签次数用尽后抵扣，单次仅耗10积分" },
-                { id: "points_500", name: "500 功德积分 (热推超值)", stars: 50, type: "points", points: 500, description: "超值加赠，畅解玄机，赠送优先推演通道" }
+                { id: "pkg_points_50", name: "功德仙丹包", stars: 10, type: "points", points: 50, desc: "充值 50 点功德积分，尊享 5 次深度解签推演", isPro: false },
+                { id: "pkg_points_150", name: "功德无量包", stars: 25, type: "points", points: 150, desc: "超值充值 150 点功德积分，畅享命理因事深度推演", isPro: false },
+                { id: "pkg_pro_lifetime", name: "终身尊享缘主", stars: 50, type: "pro", points: 500, desc: "永久解锁全部专属签种、每日 20 次免费求签与特权标识", isPro: true }
             ];
 
             listEl.innerHTML = packages.map(pkg => {
-                const isPro = pkg.type === 'pro';
+                const isPro = pkg.type === 'pro' || pkg.isPro === true || (pkg.id && pkg.id.includes('pro'));
                 const valueBadge = isPro 
-                    ? `<span class="pkg-val-badge pro-badge">👑 +${pkg.durationDays || 30} 天 PRO 尊享</span>`
-                    : `<span class="pkg-val-badge points-badge">🪙 +${pkg.points || 100} 功德积分</span>`;
+                    ? `<span class="pkg-val-badge pro-badge">👑 ${pkg.durationDays ? `+${pkg.durationDays} 天 PRO 尊享` : '终身 PRO 尊享'}${pkg.points ? ` (+${pkg.points}积分)` : ''}</span>`
+                    : `<span class="pkg-val-badge points-badge">🪙 +${pkg.points || 50} 功德积分</span>`;
+                const descText = pkg.desc || pkg.description || (isPro ? '永久解锁全部高级签种与尊享权益' : '用于多次请示进阶法门');
                 return `
                     <div class="stars-package-card" data-id="${pkg.id}">
                         <div class="pkg-info-col">
@@ -1554,7 +1555,7 @@
                                 <span>⭐ ${pkg.name}</span>
                                 ${valueBadge}
                             </div>
-                            <div class="pkg-desc">${pkg.description || (isPro ? '解锁全部高级签种与尊享权益' : '用于多次请示进阶法门')}</div>
+                            <div class="pkg-desc">${descText}</div>
                         </div>
                         <div class="pkg-action-col">
                             <button class="pkg-buy-btn" data-id="${pkg.id}">

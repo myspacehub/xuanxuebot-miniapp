@@ -575,7 +575,7 @@ body {
     font-weight: 700;
     font-size: 14px;
     border: 1px solid rgba(245, 158, 11, 0.45);
-    margin-bottom: 46px;
+    margin-bottom: 56px; /* 增加呼吸间距，杜绝出签后顶部遮挡叩拜求向文字 */
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
 }
 
@@ -585,8 +585,8 @@ body {
 .sacred-cylinder-wrapper {
     position: relative;
     width: 220px;
-    height: 330px;
-    margin: 16px auto 20px;
+    height: 310px;
+    margin: 10px auto 20px;
     display: flex;
     justify-content: center;
     align-items: flex-end;
@@ -615,11 +615,11 @@ body {
 /* 跃升破空展示神签（通用神圣道家灵签，不包含任何特定签种内容） */
 .destiny-stick {
     position: absolute;
-    bottom: 36px;
+    bottom: 20px; /* 稳稳居于签筒上膛，绝不冲顶覆盖上方叩拜文字 */
     left: 50%;
     transform: translateX(-50%) translateY(0);
     width: 66px;
-    height: 165px;
+    height: 155px;
     background: linear-gradient(180deg, #FFFDF5 0%, #FEF3C7 16%, #F59E0B 48%, #B45309 78%, #78350F 100%);
     border-radius: 12px 12px 8px 8px;
     box-shadow: 0 0 35px rgba(245, 158, 11, 0.9), 0 10px 25px rgba(0, 0, 0, 0.8);
@@ -650,13 +650,13 @@ body {
 
 @keyframes stickEmerge {
     0% { transform: translateX(-50%) translateY(70px) scale(0.6); opacity: 0; }
-    60% { transform: translateX(-50%) translateY(-10px) scale(1.04); opacity: 1; }
-    100% { transform: translateX(-50%) translateY(0px) scale(1.02); opacity: 1; }
+    60% { transform: translateX(-50%) translateY(-6px) scale(1.03); opacity: 1; }
+    100% { transform: translateX(-50%) translateY(0px) scale(1.01); opacity: 1; }
 }
 
 @keyframes stickLevitate {
     0%, 100% { transform: translateX(-50%) translateY(0px); }
-    50% { transform: translateX(-50%) translateY(-8px); }
+    50% { transform: translateX(-50%) translateY(-6px); }
 }
 
 .destiny-stick-head {
@@ -2768,37 +2768,39 @@ body {
     display: inline-block;
     text-align: center;
     white-space: nowrap;
-    background: #FFFDF9;
-    border: 1.5px solid #854D0E;
-    padding: 5px 12px;
-    border-radius: 6px;
-    box-shadow: 0 2px 6px rgba(133, 77, 14, 0.12);
+    background: #FFFDF9 !important;
+    border: 2px solid #854D0E !important;
+    padding: 6px 14px;
+    border-radius: 8px;
+    box-shadow: 0 3px 8px rgba(133, 77, 14, 0.2);
     max-width: 96%;
     vertical-align: middle;
 }
 .scroll-fortune-title-large {
-    font-weight: 900;
+    font-weight: 900 !important;
     color: #0A0502 !important;
     -webkit-text-fill-color: #0A0502 !important;
     letter-spacing: 1.2px;
     white-space: nowrap;
     word-break: keep-all;
     line-height: 1.2;
-    text-shadow: none;
+    text-shadow: none !important;
     opacity: 1 !important;
     display: inline-block;
     vertical-align: middle;
 }
 .scroll-fortune-badge-red {
     background: #B91C1C !important;
+    background-color: #B91C1C !important;
     color: #FFFFFF !important;
-    font-size: 11.5px;
-    font-weight: 900;
-    padding: 2.5px 8px;
-    border-radius: 4px;
+    -webkit-text-fill-color: #FFFFFF !important;
+    font-size: 12px !important;
+    font-weight: 900 !important;
+    padding: 3px 9px !important;
+    border-radius: 4px !important;
     letter-spacing: 1px;
-    box-shadow: 0 2px 4px rgba(185, 28, 28, 0.4);
-    border: 1px solid #7F1D1D;
+    box-shadow: 0 2px 5px rgba(185, 28, 28, 0.5) !important;
+    border: 1.5px solid #7F1D1D !important;
     white-space: nowrap;
     word-break: keep-all;
     opacity: 1 !important;

@@ -282,16 +282,23 @@ global.fulfillStarsOrder = function(userId, packageId, orderId = null, chargeId 
     const user = data.users[userId];
     if (!user) return false;
 
-    if (pkg.type === 'pro') {
+    const isPro = pkg.type === 'pro' || pkg.isPro === true || (pkg.id && pkg.id.includes('pro'));
+    if (isPro) {
         user.isPro = true;
-        const durationDays = pkg.durationDays || 30;
-        const now = new Date();
-        const base = user.proExpireAt && new Date(user.proExpireAt) > now ? new Date(user.proExpireAt) : now;
-        base.setDate(base.getDate() + durationDays);
-        user.proExpireAt = base.toISOString();
-        user.times = Math.max(user.times, config.siteConfig.proDailyTimes || 20);
-    } else if (pkg.type === 'points') {
-        user.points = (user.points || 0) + (pkg.points || 100);
+        if (pkg.points) {
+            user.points = (user.points || 0) + pkg.points;
+        }
+        if (pkg.durationDays) {
+            const now = new Date();
+            const base = user.proExpireAt && new Date(user.proExpireAt) > now ? new Date(user.proExpireAt) : now;
+            base.setDate(base.getDate() + pkg.durationDays);
+            user.proExpireAt = base.toISOString();
+        } else {
+            user.proExpireAt = null; // 终身尊享会员
+        }
+        user.times = Math.max(user.times, config.siteConfig?.proDailyTimes || 20);
+    } else {
+        user.points = (user.points || 0) + (pkg.points || 50);
     }
     saveUsersData(data);
 
