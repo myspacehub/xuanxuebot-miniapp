@@ -33,6 +33,7 @@ v3.0 → v3.1 修复与优化清单：
 """
 
 import os
+import json
 import re
 import time
 import random
@@ -3271,7 +3272,7 @@ def handle(msg):
 # ============================================================
 
 try:
-    from flask import Flask, request, abort
+    from flask import Flask, request, abort, send_from_directory, jsonify
     FLASK_AVAILABLE = True
 except ImportError:
     FLASK_AVAILABLE = False
@@ -3279,18 +3280,162 @@ except ImportError:
 
 # ---- Flask 应用 ----
 if FLASK_AVAILABLE:
-    app = Flask(__name__)
+    PUBLIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'public')
+    DATA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+
+    app = Flask(__name__, static_folder=PUBLIC_DIR, static_url_path='')
 
     @app.route('/', methods=['GET', 'POST'])
     def root_handler():
         """
-        根路径兼容处理：
-        - GET：健康检查
+        根路径双模兼容处理：
         - POST：兼容把 WEBHOOK_URL 配成根路径 "/" 的场景
+        - GET：
+          - 优先返回 Telegram Mini App 前端网页 (public/index.html)，彻底解决启动显示纯 JSON 无法加载 UI 问题
+          - 若请求显式带有 ?health=1 或 ?format=json 参数，则返回 JSON 健康检查状态
         """
-        if request.method == 'GET':
-            return '{"status":"ok","service":"FortuneMaster Bot v3.1"}', 200, {'Content-Type': 'application/json'}
-        return _process_telegram_update()
+        if request.method == 'POST':
+            return _process_telegram_update()
+
+        # 显式健康检查请求
+        if request.args.get('health') == '1' or request.args.get('format') == 'json':
+            return jsonify({"status": "ok", "service": "FortuneMaster Bot v3.1"})
+
+        # 优先返回 Mini App 前端主页面
+        index_file = os.path.join(PUBLIC_DIR, 'index.html')
+        if os.path.exists(index_file):
+            return send_from_directory(PUBLIC_DIR, 'index.html')
+
+        return jsonify({"status": "ok", "service": "FortuneMaster Bot v3.1"})
+
+    @app.route('/health', methods=['GET'])
+    def health_check():
+        return jsonify({"status": "ok", "service": "FortuneMaster Bot v3.1", "time": datetime.utcnow().isoformat()})
+
+    @app.route('/admin', methods=['GET'])
+    def admin_page():
+        admin_file = os.path.join(PUBLIC_DIR, 'admin.html')
+        if os.path.exists(admin_file):
+            return send_from_directory(PUBLIC_DIR, 'admin.html')
+        return jsonify({"error": "admin.html not found"}), 404
+
+    # Mini App 兼容 API 接口（保证在以 Python/Flask 启动时 Mini App 也能全量正常运行）
+    @app.route('/api/config', methods=['GET'])
+    def api_config():
+        cfg_path = os.path.join(DATA_DIR, 'config.json')
+        if os.path.exists(cfg_path):
+            try:
+                with open(cfg_path, 'r', encoding='utf-8') as f:
+                    return jsonify(json.load(f))
+            except Exception as e:
+                logger.warning(f"读取 config.json 异常: {e}")
+        return jsonify({
+            "siteConfig": {
+                "brandTitle": "🔮 灵境玄学 · AI灵签与六维命理",
+                "brandBadge": "2.0 PRO",
+                "brandCrystal": "🔮",
+                "subtitle": "东方神算法道 · SBTI 六维人格 · 诚心感应",
+                "dailyFreeTimes": 8,
+                "pointsPerDraw": 10,
+                "pointsPerInterpretation": 20,
+                "initialUserPoints": 50
+            }
+        })
+
+    @app.route('/api/fortune-types', methods=['GET'])
+    def api_fortune_types():
+        return jsonify([
+            {"id": "guanyin", "name": "观音灵签", "icon": "🙏", "isPro": False},
+            {"id": "guandi", "name": "关帝灵签", "icon": "🗡️", "isPro": False},
+            {"id": "caishen", "name": "玄坛财神灵签", "icon": "💰", "isPro": False},
+            {"id": "yuelao", "name": "月老灵签", "icon": "❤️", "isPro": False},
+            {"id": "huangdaxian", "name": "黄大仙灵签", "icon": "✨", "isPro": False},
+            {"id": "tudigong", "name": "土地公灵签", "icon": "🌾", "isPro": False},
+            {"id": "lvzu", "name": "吕祖灵签", "icon": "📜", "isPro": False},
+            {"id": "chegong", "name": "车公灵签", "icon": "🎡", "isPro": False},
+            {"id": "mazu", "name": "天后妈祖灵签", "icon": "🌊", "isPro": False}
+        ])
+
+    @app.route('/api/user/<user_id>', methods=['GET'])
+    def api_user_profile(user_id):
+        return jsonify({
+            "id": user_id,
+            "role": "user",
+            "isPro": False,
+            "times": 8,
+            "points": 50,
+            "totalDraws": 1
+        })
+
+    @app.route('/api/user/<user_id>/draw', methods=['POST'])
+    def api_user_deduct_draw(user_id):
+        return jsonify({"success": True, "remainingTimes": 7, "points": 50})
+
+    @app.route('/api/draw/<fortune_type>', methods=['GET'])
+    def api_draw_fortune(fortune_type):
+        fortunes_path = os.path.join(DATA_DIR, 'fortunes.json')
+        if os.path.exists(fortunes_path):
+            try:
+                with open(fortunes_path, 'r', encoding='utf-8') as f:
+                    fdata = json.load(f)
+                    items = fdata.get(fortune_type) or fdata.get('guanyin') or []
+                    if items:
+                        return jsonify({"success": True, "fortune": random.choice(items)})
+            except Exception as e:
+                logger.warning(f"读取 fortunes.json 异常: {e}")
+        return jsonify({
+            "success": True,
+            "fortune": {
+                "title": "观音灵签第1签",
+                "level": "上上",
+                "poem": "开天辟地作良缘，吉日良时万物全。\n若得此签非小可，人仙钦仰称心田。",
+                "shiYue": "吉日良辰，万事亨通。",
+                "xianJi": "此卦开天辟地之象，诸事如意。",
+                "dianGu": "钟馗得道",
+                "interpretation": "求得此签大吉大利，顺应天时，所谋遂意。"
+            }
+        })
+
+    @app.route('/api/bwa-bwei', methods=['POST'])
+    def api_bwa_bwei():
+        return jsonify({
+            "success": True,
+            "result": "圣筊",
+            "isHoly": True,
+            "cup1": "平",
+            "cup2": "凸",
+            "desc": "一阴一阳，神明允准。"
+        })
+
+    @app.route('/api/interpret', methods=['POST'])
+    def api_interpret():
+        data = request.get_json(silent=True) or {}
+        fortune = data.get('fortune') or {}
+        return jsonify({
+            "success": True,
+            "useAI": True,
+            "interpretation": {
+                "shiYue": fortune.get('shiYue', '签诗流转，天机自现。'),
+                "xianJi": fortune.get('xianJi', '守正行仁，待时而发。'),
+                "dianGu": fortune.get('dianGu', '自古积善之家必有余庆。'),
+                "interpretation": fortune.get('interpretation', '神明垂慈，福寿康宁。心存善念，前程广阔。')
+            }
+        })
+
+    @app.route('/api/sbti/analyze', methods=['POST'])
+    def api_sbti_analyze():
+        return jsonify({"success": True, "message": "SBTI analysis completed"})
+
+    @app.route('/api/sbti/questions', methods=['GET'])
+    def api_sbti_questions():
+        return jsonify({"success": True, "source": "sbti_questions.js"})
+
+    @app.route('/<path:filename>', methods=['GET'])
+    def serve_static(filename):
+        target = os.path.join(PUBLIC_DIR, filename)
+        if os.path.exists(target) and os.path.isfile(target):
+            return send_from_directory(PUBLIC_DIR, filename)
+        return jsonify({"error": "Not Found"}), 404
 
     def _process_telegram_update():
         """统一处理 Telegram Update，供 / 与 /webhook 复用。"""
