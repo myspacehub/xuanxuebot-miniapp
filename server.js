@@ -1722,9 +1722,9 @@ app.post("/api/share/upload-scroll", express.json({ limit: "15mb" }), (req, res)
 });
 
 // 支持 Telegram Webhook 接收（同时支持 Webhook 与 Polling 两种模式，保证各种部署环境下的消息与按钮无缝触达）
-app.post(['/webhook', '/api/telegram/webhook', '/telegram/webhook'], express.json(), async (req, res) => {
+app.post(['/', '/webhook', '/api/webhook', '/api/telegram/webhook', '/telegram/webhook'], express.json(), async (req, res) => {
     res.status(200).json({ ok: true });
-    if (global.botInstance && req.body) {
+    if (global.botInstance && req.body && (req.body.update_id !== undefined || req.body.message || req.body.callback_query || req.body.pre_checkout_query)) {
         try {
             await global.botInstance.handleUpdate(req.body);
         } catch (e) {

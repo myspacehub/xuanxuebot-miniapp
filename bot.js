@@ -198,7 +198,7 @@ class TelegramBotManager {
     }
 
     /**
-     * 发送文本消息
+     * 发送文本消息 (支持 HTML 解析失败自动平滑降级至纯文本，确保高并发与特殊字符下绝不丢消息)
      */
     async sendMessage(chatId, text, extra = {}) {
         try {
@@ -209,12 +209,27 @@ class TelegramBotManager {
                 ...extra
             });
         } catch (err) {
-            console.error(`[Telegram Bot] 发送消息失败 (chatId: ${chatId}):`, err.message);
+            console.error(`[Telegram Bot] 发送 HTML 消息失败 (chatId: ${chatId}):`, err.message);
+            // 实体解析失败自动剥离标签重发，保证用户对话框绝不出现无响应
+            if (err.message && (err.message.includes('parse entities') || err.message.includes('Bad Request'))) {
+                try {
+                    const plainText = text.replace(/<[^>]+>/g, '');
+                    const cleanExtra = { ...extra };
+                    delete cleanExtra.parse_mode;
+                    return await this.apiCall('sendMessage', {
+                        chat_id: chatId,
+                        text: plainText,
+                        ...cleanExtra
+                    });
+                } catch (retryErr) {
+                    console.error(`[Telegram Bot] 纯文本降级重发失败:`, retryErr.message);
+                }
+            }
         }
     }
 
     /**
-     * 编辑已有消息文本
+     * 编辑已有消息文本 (支持实体解析失败自动平滑降级)
      */
     async editMessageText(chatId, messageId, text, extra = {}) {
         try {
@@ -227,6 +242,19 @@ class TelegramBotManager {
             });
         } catch (err) {
             console.error(`[Telegram Bot] 编辑消息失败:`, err.message);
+            if (err.message && (err.message.includes('parse entities') || err.message.includes('Bad Request'))) {
+                try {
+                    const plainText = text.replace(/<[^>]+>/g, '');
+                    const cleanExtra = { ...extra };
+                    delete cleanExtra.parse_mode;
+                    return await this.apiCall('editMessageText', {
+                        chat_id: chatId,
+                        message_id: messageId,
+                        text: plainText,
+                        ...cleanExtra
+                    });
+                } catch (retryErr) {}
+            }
         }
     }
 
@@ -280,6 +308,16 @@ class TelegramBotManager {
                 ]
             }).catch(() => {});
 
+            if (this.webAppUrl && this.webAppUrl.startsWith('https://')) {
+                await this.apiCall('setChatMenuButton', {
+                    menu_button: {
+                        type: 'web_app',
+                        text: '☯️ 开启AI灵签',
+                        web_app: { url: this.webAppUrl }
+                    }
+                }).catch(() => {});
+            }
+
             this.pollLoop();
         } catch (err) {
             console.error('❌ [Telegram Bot] 初始化异常:', err.message);
@@ -308,7 +346,10 @@ class TelegramBotManager {
             }
             this.pollLoop();
         } catch (err) {
-            if (err.message && !err.message.includes('timeout')) {
+            if (err.message && err.message.includes('webhook is active')) {
+                console.warn('[Telegram Bot] 检测到外部 Webhook 仍然激活，正在自动清除 Webhook 以恢复轮询...');
+                await this.apiCall('deleteWebhook', { drop_pending_updates: false }).catch(() => {});
+            } else if (err.message && !err.message.includes('timeout')) {
                 console.warn('[Telegram Bot] 轮询异常 (3秒后重试):', err.message);
             }
             setTimeout(() => this.pollLoop(), 3000);
@@ -395,6 +436,22 @@ class TelegramBotManager {
         } catch (e) {
             console.error('[Telegram Stars] 履约处理异常:', e.message);
         }
+    }
+
+    /**
+     * 生成底部常驻回复菜单键盘 (ReplyKeyboardMarkup)
+     */
+    buildReplyKeyboard() {
+        return {
+            keyboard: [
+                [{ text: '🎋 祈福求签' }, { text: '🔮 八字算命' }, { text: '💕 姻缘测算' }],
+                [{ text: '✨ 紫微斗数' }, { text: '🌤️ 今日运势' }, { text: '🕐 吉时查询' }],
+                [{ text: '🍼 取名能手' }, { text: '🧬 SBTI测试' }, { text: '⭐️ 功德充值与VIP' }],
+                [{ text: '👤 我的档案' }, { text: '🙏 每日签到' }, { text: '📚 帮助' }]
+            ],
+            resize_keyboard: true,
+            is_persistent: true
+        };
     }
 
     /**
@@ -508,8 +565,12 @@ class TelegramBotManager {
 
         // 2. 指令：/start
         if (text.startsWith('/start')) {
+            // 先发送底部持久菜单键盘，确保各客户端底部始终显示 12 项功能图标
+            await this.sendMessage(chatId, `🏛️ <b>欢迎来到 AI灵签 2.0</b>\n融合东方易经象数玄学与 AI 大模型智能推演系统`, {
+                reply_markup: this.buildReplyKeyboard()
+            }).catch(() => {});
+
             const welcomeMsg = `<b>🙏 欢迎善信【${userName}】来到 AI灵签 2.0</b>\n\n` +
-                `融合东方易经象数玄学与 AI 大模型智能推演。\n` +
                 `收录<b>观音、关帝、月老、土地公、黄大仙、文昌、财神、太岁</b>八方名签。\n\n` +
                 `✨ <b>您的当前缘分：</b>\n` +
                 `• 尊客身份：${user.isPro ? '🌟 PRO 尊享善信' : '普通居士'}\n` +
@@ -524,26 +585,26 @@ class TelegramBotManager {
             return;
         }
 
-        // 3. 指令：/chouqian, /draw, 求签, 抽签
-        if (text.startsWith('/chouqian') || text.startsWith('/draw') || text === '求签' || text === '抽签') {
+        // 3. 指令：/chouqian, /draw, 祈福求签, 求签, 抽签, 灵签
+        if (text.startsWith('/chouqian') || text.startsWith('/draw') || text.includes('求签') || text.includes('抽签') || text.includes('起签') || text.includes('灵签')) {
             await this.sendFortunePicker(chatId, user);
             return;
         }
 
-        // 4. 指令：/my, /profile, 个人中心, 我的
-        if (text.startsWith('/my') || text.startsWith('/profile') || text === '我的' || text === '功德') {
+        // 4. 指令：/my, /profile, 我的档案, 我的, 档案, 功德
+        if (text.startsWith('/my') || text.startsWith('/profile') || text.includes('我的') || text.includes('档案') || text === '功德') {
             await this.sendUserProfile(chatId, user);
             return;
         }
 
-        // 5. 指令：/daily, /qiandao, 签到, 祈福
-        if (text.startsWith('/daily') || text.startsWith('/qiandao') || text === '签到' || text === '每日签到') {
+        // 5. 指令：/daily, /qiandao, 每日签到, 签到, 祈福
+        if (text.startsWith('/daily') || text.startsWith('/qiandao') || text.includes('签到') || text.includes('祈福')) {
             await this.handleDailyCheckIn(chatId, user);
             return;
         }
 
-        // 6. 指令：/buy, /stars, /recharge, 充值, 开通pro
-        if (text.startsWith('/buy') || text.startsWith('/stars') || text.startsWith('/recharge') || text.includes('充值') || text.toLowerCase().includes('pro')) {
+        // 6. 指令：/buy, /stars, /recharge, 功德充值与VIP, 充值, 开通pro
+        if (text.startsWith('/buy') || text.startsWith('/stars') || text.startsWith('/recharge') || text.includes('充值') || text.includes('VIP') || text.includes('vip') || text.includes('Stars') || text.toLowerCase().includes('pro')) {
             await this.sendStarsRechargeMenu(chatId, user);
             return;
         }
@@ -554,10 +615,10 @@ class TelegramBotManager {
             return;
         }
 
-        // 8. 指令：/help, 帮助
-        if (text.startsWith('/help') || text === '帮助') {
+        // 8. 指令：/help, 帮助说明, 帮助
+        if (text.startsWith('/help') || text.includes('帮助')) {
             const helpMsg = `<b>📖 AI灵签 指引与道家规制</b>\n\n` +
-                `• <b>求签方式</b>：点击签种或发送签种名称（如“关帝”、“月老”、“财神”）即可请签。\n` +
+                `• <b>求签方式</b>：点击下方签种按钮或直接发送签种名称（如“观音”、“关帝”、“月老”、“财神”）即可请签。\n` +
                 `• <b>古法掷筊</b>：抽取签木后，需以“一阴一阳之谓道”掷得圣筊方为应签。\n` +
                 `• <b>AI 大师解签</b>：获圣筊后，可针对事业、财运、姻缘、健康等指定提问，AI 宗师将为您深入剖析。\n` +
                 `• <b>指令大全</b>：\n` +
@@ -618,7 +679,37 @@ class TelegramBotManager {
         }
 
         if (text.includes('SBTI') || text.includes('疯狂指数') || text.startsWith('/sbti')) {
-            await this.sendMessage(chatId, `🧬 <b>【SBTI 2026 疯狂指数个性测试】</b>\n\n6道防背题深度探测您的六维精神浓度！\n请打开 Mini App 或输入 /start 查看乾坤面板体验。`, {
+            await this.sendMessage(chatId, `🧬 <b>【SBTI 2026 疯狂指数个性测试】</b>\n\n6道防背题深度探测您的六维精神浓度！\n请打开 Mini App 或点击下方按键开启推演：`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        // 9.5 智能生辰八字/紫微推演输入识别 (如：张三 1990年5月15日 10:00 男 或 1995-08-18 14:00 女)
+        const birthDateMatch = text.match(/\b(19\d{2}|20\d{2})[-年/\. ]\s*(\d{1,2})[-月/\. ]\s*(\d{1,2})/);
+        if (birthDateMatch) {
+            const year = parseInt(birthDateMatch[1], 10);
+            const month = parseInt(birthDateMatch[2], 10);
+            const day = parseInt(birthDateMatch[3], 10);
+            const gender = text.includes('女') ? '坤造 (女)' : '乾造 (男)';
+
+            const tiangan = ["甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"];
+            const dizhi = ["子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"];
+            const shengxiao = ["鼠", "牛", "虎", "兔", "龙", "蛇", "马", "羊", "猴", "鸡", "狗", "猪"];
+            const tgIdx = (year - 4) % 10;
+            const dzIdx = (year - 4) % 12;
+            const sx = shengxiao[(year - 4) % 12];
+            const yearPillar = `${tiangan[tgIdx]}${dizhi[dzIdx]}年`;
+
+            const baziSummary = `🔮 <b>【八字命盘 · 天机初显】</b>\n\n` +
+                `👤 <b>命主生辰：</b> <code>${year}年${month}月${day}日</code>\n` +
+                `⚧️ <b>性别造化：</b> ${gender}\n` +
+                `🐉 <b>生肖干支：</b> ${sx}年 (${yearPillar})\n\n` +
+                `✨ <b>命宫气象简评：</b>\n` +
+                `此命根基深厚，得天干地支清吉之气。早年宜沉潜自守、广修善业；中晚岁禄马交驰，谋事必得贵人匡扶。\n\n` +
+                `💡 <i>如需排布十二宫紫微星盘或抽取灵签解惑，请点击下方名签或进入 Mini App 体验：</i>`;
+
+            await this.sendMessage(chatId, baziSummary, {
                 reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
             });
             return;
@@ -900,6 +991,9 @@ class TelegramBotManager {
                 return;
             }
         }
+
+        // 3. 次数充足或具备管理员权限：正常执行摇签起运 (关键修复：确保点击灵签图标必获神签回应)
+        await this.performStickDraw(chatId, user, typeKey, false);
     }
 
     /**
@@ -1304,7 +1398,7 @@ class TelegramBotManager {
             const question = aspectMap[aspect] || '近期综合运势推演';
             // 清理可能存在的挂起提问状态
             this.userPendingQuestions.delete(chatId);
-            await this.executeAIInterpretation(chatId, typeKey, stickIndex, question, query.message.message_id);
+            await this.executeAIInterpretation(chatId, typeKey, stickIndex, question, (query.message && query.message.message_id) ? query.message.message_id : null);
             return;
         }
 

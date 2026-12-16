@@ -2849,12 +2849,11 @@ def sbti_start_test(uid: str, name: str, chat_id: str) -> tuple:
 
 # ============ UI ============
 def main_menu(selective=False):
-    kb = ReplyKeyboardMarkup(row_width=2, resize_keyboard=True, selective=selective)
-    kb.add("🔮 八字算命", "💕 姻缘测算")
-    kb.add("✨ 紫微斗数", "🌤️ 今日运势")
-    kb.add("🕐 吉时查询", "🍼 取名能手")
-    kb.add("🧬 SBTI测试", "⭐️ 功德充值与VIP")
-    kb.add("👤 我的档案", "📚 帮助")
+    kb = ReplyKeyboardMarkup(row_width=3, resize_keyboard=True, selective=selective)
+    kb.add("🎋 祈福求签", "🔮 八字算命", "💕 姻缘测算")
+    kb.add("✨ 紫微斗数", "🌤️ 今日运势", "🕐 吉时查询")
+    kb.add("🍼 取名能手", "🧬 SBTI测试", "⭐️ 功德充值与VIP")
+    kb.add("👤 我的档案", "🙏 每日签到", "📚 帮助")
     return kb
 
 HELP_TEXT = """📚 玄学大师使用帮助
@@ -2885,8 +2884,8 @@ HELP_TEXT = """📚 玄学大师使用帮助
 • 阴阳历请明确说明
 • 发送 /start 重新开始"""
 
-MENU_ITEMS = {"🔮 八字算命","💕 姻缘测算","✨ 紫微斗数","🌤️ 今日运势",
-              "🕐 吉时查询","🍼 取名能手","🧬 SBTI测试","⭐️ 功德充值与VIP","👤 我的档案","📚 帮助"}
+MENU_ITEMS = {"🎋 祈福求签","🔮 八字算命","💕 姻缘测算","✨ 紫微斗数","🌤️ 今日运势",
+              "🕐 吉时查询","🍼 取名能手","🧬 SBTI测试","⭐️ 功德充值与VIP","👤 我的档案","🙏 每日签到","📚 帮助"}
 
 
 def state_user_key(msg) -> str:
@@ -3360,7 +3359,7 @@ def handle_service_deduct_confirm_callback(call):
     sender_id = str(user_id)
     execute_paid_service(call.message.chat.id, uid, sender_id, pending)
 
-@tb.callback_query_handler(func=lambda call: call.data in ['buy_vip', 'daily_sign'])
+@tb.callback_query_handler(func=lambda call: call.data in ['buy_vip', 'daily_sign', 'act_daily_checkin'])
 def handle_recharge_or_sign_callback(call):
     """处理积分充值与每日签到快捷按钮回调"""
     tb.answer_callback_query(call.id)
@@ -3391,21 +3390,222 @@ def handle_recharge_or_sign_callback(call):
                 parse_mode='Markdown'
             )
 
+FORTUNE_META = {
+    'guanyin': ('观音灵签', '🙏'),
+    'guandi': ('关帝灵签', '⚔️'),
+    '月老': ('月老灵签', '💕'),
+    '土地公': ('土地公灵', '🏠'),
+    '黄大仙': ('黄大仙签', '✨'),
+    'wenchang': ('文昌签', '📚'),
+    'caishen': ('财神签', '💰'),
+    'taisui': ('太岁签', '☯️')
+}
+
+def build_fortune_selection_markup():
+    markup = InlineKeyboardMarkup(row_width=2)
+    buttons = [
+        InlineKeyboardButton("🙏 观音灵签", callback_data="select_draw_guanyin"),
+        InlineKeyboardButton("⚔️ 关帝灵签", callback_data="select_draw_guandi"),
+        InlineKeyboardButton("💕 月老灵签", callback_data="select_draw_月老"),
+        InlineKeyboardButton("🏠 土地公灵", callback_data="select_draw_土地公"),
+        InlineKeyboardButton("✨ 黄大仙签", callback_data="select_draw_黄大仙"),
+        InlineKeyboardButton("📚 文昌签 💎PRO", callback_data="select_draw_wenchang"),
+        InlineKeyboardButton("💰 财神签 💎PRO", callback_data="select_draw_caishen"),
+        InlineKeyboardButton("☯️ 太岁签 💎PRO", callback_data="select_draw_taisui")
+    ]
+    markup.add(*buttons)
+    markup.add(
+        InlineKeyboardButton("📜 我的功德", callback_data="menu_profile"),
+        InlineKeyboardButton("⭐️ 功德充值", callback_data="menu_buy")
+    )
+    return markup
+
 @tb.callback_query_handler(func=lambda call: True)
 def handle_fallback_callback(call):
     """兜底并处理所有导航与灵签按钮回调，确保绝不静默"""
-    tb.answer_callback_query(call.id)
+    try:
+        tb.answer_callback_query(call.id)
+    except Exception:
+        pass
     data = getattr(call, 'data', '') or ''
-    if data in ['menu_draw', 'chouqian']:
-        tb.send_message(call.message.chat.id, "🎋 请挑选您要请教的签种：观音灵签、关帝灵签、月老灵签、财神灵签、文昌灵签、土地公灵签、黄大仙灵签、太岁灵签。")
+    chat_id = call.message.chat.id if call.message and call.message.chat else (call.from_user.id if call.from_user else None)
+    if not chat_id:
+        return
+
+    if data in ['menu_start', 'start']:
+        start_cmd(call.message)
+        return
+    elif data in ['menu_draw', 'chouqian']:
+        picker_text = (
+            "🎋 *【乾坤八卦 · 八方名签】*\n\n"
+            "神明威灵，万象昭彰。请缘主凝神静虑，从八大名签中挑选与您当下感应最深之神祇起签：\n\n"
+            "• *观音灵签*：消灾解难、家宅吉祥\n"
+            "• *关帝灵签*：百求百应、忠义决断\n"
+            "• *月老灵签*：千里姻缘、红线牵系\n"
+            "• *土地公签*：安居乐业、出入平安\n"
+            "• *黄大仙签*：指点前程、仙机造化\n"
+            "• *文昌帝君*：功名仕途、金榜题名 💎PRO\n"
+            "• *五路财神*：正偏偏财、商贾通达 💎PRO\n"
+            "• *本命太岁*：流年冲煞、化煞祈祥 💎PRO\n\n"
+            "_请点击下方神祇按钮即刻感应起运：_"
+        )
+        tb.send_message(chat_id, picker_text, reply_markup=build_fortune_selection_markup(), parse_mode='Markdown')
+        return
     elif data in ['menu_profile', 'my']:
-        my_cmd(call.message)
+        my_profile_cmd(call.message)
+        return
     elif data in ['menu_buy', 'cmd_buy', 'buy_vip']:
         stars_recharge_cmd(call.message)
-    elif data in ['menu_start', 'start']:
-        start_cmd(call.message)
+        return
+    elif data in ['act_daily_checkin', 'daily_sign']:
+        handle_recharge_or_sign_callback(call)
+        return
+    elif data.startswith('select_draw_') or (data.startswith('confirm_draw_') and data.endswith('_points')):
+        type_key = data.replace('select_draw_', '').replace('confirm_draw_', '').replace('_points', '')
+        canonical_name, canonical_icon = FORTUNE_META.get(type_key, ('灵签', '🎋'))
+        fortunes_path = os.path.join(DATA_DIR, 'fortunes.json')
+        stick_list = []
+        if os.path.exists(fortunes_path):
+            try:
+                with open(fortunes_path, 'r', encoding='utf-8') as f:
+                    fdata = json.load(f)
+                    stick_list = fdata.get(type_key) or fdata.get('guanyin') or []
+            except Exception as e:
+                logger.warning(f"读取签库失败: {e}")
+        if not stick_list:
+            stick_list = [{
+                "index": 1, "title": "第一签", "level": "上上",
+                "poem": "开天辟地作良缘，吉日良时万物全。\n若得此签非小可，人仙钦仰称心田。",
+                "shiYue": "吉日良辰，万事亨通。",
+                "xianJi": "此卦开天辟地之象，诸事如意。",
+                "dianGu": "钟馗得道",
+                "interpretation": "求得此签大吉大利，顺应天时，所谋遂意。"
+            }]
+        stick = random.choice(stick_list)
+        stick_idx = stick.get('index') or 1
+        stick_title = stick.get('title', '')
+        stick_level = stick.get('level', '吉')
+        poem = stick.get('poem', '')
+
+        draw_notice = (
+            f"🎋 *【{canonical_name}】乾坤摇签感应中...*\n\n"
+            f"摇得签木：*第 {stick_idx} 签 · {stick_title}*\n"
+            f"吉凶预兆：*【{stick_level}】*\n\n"
+            f"📜 *诗曰：*\n_{poem}_\n\n"
+            f"────────────────\n"
+            f"⚖️ *【道家古法规制 · 掷筊定乾坤】*\n"
+            f"凡求签必须掷得*【圣筊】*（一阴一阳，神人相通），方能断定神明确允此签！\n"
+            f"若得笑筊或阴筊，皆须遵示重新秉告或掷筊确认。\n\n"
+            f"_请缘主净心肃穆，点击下方按钮古法掷筊：_"
+        )
+        markup = InlineKeyboardMarkup()
+        markup.add(InlineKeyboardButton("🪙 虔诚掷筊 (确认此签)", callback_data=f"toss_{type_key}_{stick_idx}"))
+        markup.add(
+            InlineKeyboardButton("🔄 重新摇签", callback_data=f"select_draw_{type_key}"),
+            InlineKeyboardButton("🔙 更换签种", callback_data="menu_draw")
+        )
+        tb.send_message(chat_id, draw_notice, reply_markup=markup, parse_mode='Markdown')
+        return
+    elif data.startswith('toss_'):
+        parts = data.split('_')
+        type_key = parts[1]
+        stick_idx = parts[2]
+        canonical_name, canonical_icon = FORTUNE_META.get(type_key, ('灵签', '🎋'))
+        r1 = 'yang' if random.random() < 0.5 else 'yin'
+        r2 = 'yang' if random.random() < 0.5 else 'yin'
+        if r1 != r2:
+            res_name = '圣筊 (一阴一阳)'
+            res_desc = '✨ *神灵感应，允纳所求！*\n阴阳相济，大道相合，神明昭告：*此签真确！* 即刻为您呈启 AI 易学详断！'
+            is_granted = True
+        elif r1 == 'yang':
+            res_name = '笑筊 (双阳面朝天)'
+            res_desc = '😄 *神明笑而不答，天机未定！*\n主心思未专、吉凶未明，宜诚心秉告再次掷筊。'
+            is_granted = False
+        else:
+            res_name = '阴筊 (双阴面朝地)'
+            res_desc = '⚠️ *神明示警，意在不允！*\n示警当前时机未至，不可妄动，宜积德行善，亦可重新掷筊。'
+            is_granted = False
+
+        toss_text = (
+            f"🪙 *【古法掷筊仪式 · 感应结果】*\n\n"
+            f"签位：*【{canonical_name}】第 {stick_idx} 签*\n"
+            f"筊象：*{res_name}*\n\n"
+            f"{res_desc}"
+        )
+        markup = InlineKeyboardMarkup()
+        if is_granted:
+            markup.add(InlineKeyboardButton("🔮 综合全运精解", callback_data=f"ai_ask_{type_key}_{stick_idx}_all"))
+            markup.add(
+                InlineKeyboardButton("💼 问事业功名", callback_data=f"ai_ask_{type_key}_{stick_idx}_career"),
+                InlineKeyboardButton("💰 问正偏财运", callback_data=f"ai_ask_{type_key}_{stick_idx}_wealth")
+            )
+            markup.add(
+                InlineKeyboardButton("💕 问姻缘情感", callback_data=f"ai_ask_{type_key}_{stick_idx}_love"),
+                InlineKeyboardButton("🏥 问健康平安", callback_data=f"ai_ask_{type_key}_{stick_idx}_health")
+            )
+        else:
+            markup.add(InlineKeyboardButton("🪙 诚心再掷一次", callback_data=f"toss_{type_key}_{stick_idx}"))
+            markup.add(
+                InlineKeyboardButton("🔄 重新摇筒求签", callback_data=f"select_draw_{type_key}"),
+                InlineKeyboardButton("🔙 更换签种", callback_data="menu_draw")
+            )
+        tb.send_message(chat_id, toss_text, reply_markup=markup, parse_mode='Markdown')
+        return
+    elif data.startswith('ai_ask_'):
+        parts = data.split('_')
+        type_key = parts[2]
+        stick_idx = parts[3]
+        aspect = parts[4] if len(parts) > 4 else 'all'
+        aspect_names = {
+            'all': '近期全貌综合运势与吉凶趋向',
+            'career': '职场事业、晋升谋求与商机决断',
+            'wealth': '正财偏财、求财商道与财帛增益',
+            'love': '姻缘情感、婚恋归宿与人际善缘',
+            'health': '身体康健、平安禳灾与身心养息'
+        }
+        q_focus = aspect_names.get(aspect, '近期综合运势推演')
+        canonical_name, canonical_icon = FORTUNE_META.get(type_key, ('灵签', '🎋'))
+
+        fortunes_path = os.path.join(DATA_DIR, 'fortunes.json')
+        stick = {}
+        if os.path.exists(fortunes_path):
+            try:
+                with open(fortunes_path, 'r', encoding='utf-8') as f:
+                    fdata = json.load(f)
+                    items = fdata.get(type_key) or fdata.get('guanyin') or []
+                    stick = next((s for s in items if str(s.get('index')) == str(stick_idx)), items[0] if items else {})
+            except Exception:
+                pass
+
+        title = stick.get('title', f"第{stick_idx}签")
+        level = stick.get('level', '吉')
+        poem = stick.get('poem', '')
+        shiyue = stick.get('shiYue', '吉星高照，顺天应人。')
+        xianji = stick.get('xianJi', '谋事顺遂，待人宽厚必得善报。')
+        diangu = stick.get('dianGu', '自古诚心通神明，行善积德运亨通。')
+        interp = stick.get('interpretation', '此签示人修身养性，持重待机。善待机缘，必有贵人扶助。')
+
+        res_msg = (
+            f"🎋 *【{canonical_name}】第 {stick_idx} 签 · {title}*\n\n"
+            f"⭐ *吉凶断位：* *【{level}】*\n"
+            f"🎯 *缘主专求：* _{q_focus}_\n\n"
+            f"📜 *原诗曰：*\n_{poem}_\n\n"
+            f"────────────────\n"
+            f"✨ *【诗意总评】*\n{shiyue}\n\n"
+            f"⚔️ *【仙机指引】*\n{xianji}\n\n"
+            f"📖 *【历史典故】*\n{diangu}\n\n"
+            f"🔮 *【易理玄机精断与行动指引】*\n{interp}"
+        )
+        markup = InlineKeyboardMarkup()
+        markup.add(
+            InlineKeyboardButton("🎋 再次求签", callback_data=f"select_draw_{type_key}"),
+            InlineKeyboardButton("📜 个人档案", callback_data="menu_profile")
+        )
+        markup.add(InlineKeyboardButton("⭐️ 奉纳功德 (Stars 充值)", callback_data="menu_buy"))
+        tb.send_message(chat_id, res_msg, reply_markup=markup, parse_mode='Markdown')
+        return
     else:
-        tb.send_message(call.message.chat.id, "🙏 善信，已收到您的指引。请使用下方功能菜单或发送生辰开启测算：", reply_markup=main_menu())
+        tb.send_message(chat_id, "🙏 善信，已收到您的指引。请使用下方功能菜单或挑选签种：", reply_markup=build_fortune_selection_markup())
 
 @tb.pre_checkout_query_handler(func=lambda query: True)
 def handle_stars_pre_checkout(query):
@@ -3455,6 +3655,43 @@ def buy_menu_text_cmd(msg):
 @tb.message_handler(func=lambda m: m.text in ["👤 我的档案", "👤 我的命理"])
 def my_menu_text_cmd(msg):
     my_profile_cmd(msg)
+
+@tb.message_handler(func=lambda m: m.text and any(k in m.text for k in ["🎋 祈福求签", "求签", "抽签", "起签", "灵签"]))
+@tb.message_handler(commands=['chouqian', 'draw'])
+def chouqian_menu_text_cmd(msg):
+    picker_text = (
+        "🎋 *【乾坤八卦 · 八方名签】*\n\n"
+        "神明威灵，万象昭彰。请缘主凝神静虑，从八大名签中挑选与您当下感应最深之神祇起签：\n\n"
+        "• *观音灵签*：消灾解难、家宅吉祥\n"
+        "• *关帝灵签*：百求百应、忠义决断\n"
+        "• *月老灵签*：千里姻缘、红线牵系\n"
+        "• *土地公签*：安居乐业、出入平安\n"
+        "• *黄大仙签*：指点前程、仙机造化\n"
+        "• *文昌帝君*：功名仕途、金榜题名 💎PRO\n"
+        "• *五路财神*：正偏偏财、商贾通达 💎PRO\n"
+        "• *本命太岁*：流年冲煞、化煞祈祥 💎PRO\n\n"
+        "_请点击下方神祇按钮即刻感应起运：_"
+    )
+    reply_user(msg, picker_text, reply_markup=build_fortune_selection_markup(), parse_mode='Markdown')
+
+@tb.message_handler(func=lambda m: m.text and any(k in m.text for k in ["🙏 每日签到", "签到", "每日祈福"]))
+@tb.message_handler(commands=['daily', 'qiandao'])
+def daily_sign_menu_text_cmd(msg):
+    sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
+    user_obj = get_or_create_user(f"tg_{sender_id}", msg.from_user)
+    today_str = datetime.now().strftime('%Y-%m-%d')
+    if user_obj.get('lastDailyCheckIn') == today_str:
+        reply_user(msg, f"🙏 *善信今日已完成虔诚签到*\n\n您今日的祈福功德已记录在册，功德积分余额：*{user_obj.get('points', 0)} 分*。\n明日辰时可再次祈福积德！", parse_mode='Markdown')
+    else:
+        award = 20
+        user_obj['points'] = user_obj.get('points', 0) + award
+        user_obj['lastDailyCheckIn'] = today_str
+        all_users = get_users_data()
+        if 'users' not in all_users:
+            all_users['users'] = {}
+        all_users['users'][sender_id] = user_obj
+        save_users_data(all_users)
+        reply_user(msg, f"🎉 *每日虔诚祈福 · 签到功德圆满！*\n\n✨ 获得福报加持：*+{award} 功德积分*\n💰 当前功德总计：*{user_obj['points']} 积分*", parse_mode='Markdown')
 
 @tb.message_handler(commands=['start'])
 def start_cmd(msg):
@@ -4804,6 +5041,9 @@ if FLASK_AVAILABLE:
         return '{"ok":true}', 200, {'Content-Type': 'application/json'}
 
     @app.route('/webhook', methods=['POST'])
+    @app.route('/api/webhook', methods=['POST'])
+    @app.route('/api/telegram/webhook', methods=['POST'])
+    @app.route('/telegram/webhook', methods=['POST'])
     def webhook():
         """接收 Telegram 推送的更新"""
         return _process_telegram_update()
