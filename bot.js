@@ -246,6 +246,23 @@ class TelegramBotManager {
             const me = await this.apiCall('getMe');
             console.log(`✅ [Telegram Bot] 机器人已就绪: @${me.username} (${me.first_name})`);
 
+            // 检查是否配置了外部 Webhook（支持 Render 等云平台无缝处理 Webhook 更新）
+            const webhookUrl = process.env.WEBHOOK_URL || '';
+            if (webhookUrl && webhookUrl.startsWith('https://')) {
+                const targetUrl = webhookUrl.endsWith('/webhook') ? webhookUrl : `${webhookUrl.replace(/\/+$/, '')}/webhook`;
+                try {
+                    await this.apiCall('setWebhook', {
+                        url: targetUrl,
+                        allowed_updates: ['message', 'callback_query', 'pre_checkout_query']
+                    });
+                    console.log(`✅ [Telegram Bot] Webhook 模式已启用: ${targetUrl}`);
+                    this.polling = false;
+                    return;
+                } catch (whErr) {
+                    console.warn('[Telegram Bot] setWebhook 异常，转为轮询模式:', whErr.message);
+                }
+            }
+
             try {
                 await this.apiCall('deleteWebhook', { drop_pending_updates: false });
             } catch (wErr) {}
@@ -556,7 +573,58 @@ class TelegramBotManager {
             return;
         }
 
-        // 9. 智能识别关键词（八大签种）
+        // 9. 智能识别玄学服务键盘快捷按钮（八字/紫微/姻缘/运势/吉时/取名/SBTI）
+        if (text.includes('八字算命') || text.startsWith('/bazi')) {
+            await this.sendMessage(chatId, `🔮 <b>【八字算命 · 命理天机】</b>\n\n请发送您的姓名、出生年月日时和性别，例如：\n<code>张三 1990年5月15日 10:00 男</code>\n\n或点击下方进入 Mini App 体验全屏视觉推演：`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        if (text.includes('紫微斗数') || text.startsWith('/ziwei')) {
+            await this.sendMessage(chatId, `✨ <b>【紫微斗数 · 十二宫推演】</b>\n\n请发送您的姓名、出生年月日时和性别，例如：\n<code>李四 1995年8月18日 14:00 女</code>\n\n系统将排布紫微命盘并由 AI 宗师剖析命宫主星与运势：`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        if (text.includes('姻缘测算') || text.startsWith('/yinyuan')) {
+            await this.sendMessage(chatId, `💕 <b>【月老红线 · 姻缘测算】</b>\n\n请发送您（与对方）的姓名与生辰，例如：\n<code>男方 张三 1990-05-15 女方 李四 1992-08-20</code>\n\n天赐良缘，即刻推演：`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        if (text.includes('今日运势') || text.startsWith('/today')) {
+            const todayStr = new Date().toISOString().slice(0, 10);
+            await this.sendMessage(chatId, `🌤️ <b>【今日运势指南 · ${todayStr}】</b>\n\n• 吉神方位：东南（财神）、正南（喜神）\n• 宜：求嗣、祈福、交易、立券、安床\n• 忌：动土、破土、行丧、词讼\n\n💡 <i>心诚则灵，心安是福。点击下方八方名签即可请神指点迷津：</i>`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        if (text.includes('吉时查询') || text.startsWith('/jishi')) {
+            await this.sendMessage(chatId, `🕐 <b>【天乙贵人 · 吉时查询】</b>\n\n今日大利吉时：\n• 辰时（07:00-09:00）天乙贵人，大吉\n• 巳时（09:00-11:00）福星高照，万事顺意\n• 未时（13:00-15:00）青龙入命，谋事有成`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        if (text.includes('取名能手') || text.startsWith('/qiming')) {
+            await this.sendMessage(chatId, `🍼 <b>【易经名学 · 取名能手】</b>\n\n请发送宝宝姓氏、出生时间与性别，例如：\n<code>王 2026年3月1日 08:30 男</code>\n\n五行生克与音律吉庆全析：`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        if (text.includes('SBTI') || text.includes('疯狂指数') || text.startsWith('/sbti')) {
+            await this.sendMessage(chatId, `🧬 <b>【SBTI 2026 疯狂指数个性测试】</b>\n\n6道防背题深度探测您的六维精神浓度！\n请打开 Mini App 或输入 /start 查看乾坤面板体验。`, {
+                reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+            });
+            return;
+        }
+
+        // 10. 智能识别关键词（八大签种）
         for (const [alias, realKey] of Object.entries(this.KEY_ALIASES)) {
             if (text.includes(alias)) {
                 await this.initiateDrawFlow(chatId, user, realKey);
@@ -564,7 +632,7 @@ class TelegramBotManager {
             }
         }
 
-        // 10. 兜底回应并唤起八大签种
+        // 11. 兜底回应并唤起八大签种
         const fallbackMsg = `善信 <b>${userName}</b>，心中若有惑，且敬请八方仙圣指点迷津。\n\n请在下方挑选欲请签种，或打开 Mini App 沉浸体验：`;
         await this.sendMessage(chatId, fallbackMsg, {
             reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
@@ -1145,40 +1213,54 @@ class TelegramBotManager {
      * 处理 Telegram Callback Query 内联按钮点击
      */
     async handleCallbackQuery(query) {
-        const chatId = query.message.chat.id;
+        if (!query) return;
+        const chatId = (query.message && query.message.chat) ? query.message.chat.id : (query.from ? query.from.id : null);
+        if (!chatId) return;
+
         const data = query.data || '';
-        const tgUser = query.from;
+        const tgUser = query.from || {};
         const user = this.getUser(tgUser);
 
+        // 无论如何，第一时间应答 callback_query，消除客户端按钮加载小圆圈
         await this.apiCall('answerCallbackQuery', {
             callback_query_id: query.id
         }).catch(() => {});
 
-        // 1. 导航菜单
-        if (data === 'menu_start') {
+        // 1. 导航菜单与充值签到
+        if (data === 'menu_start' || data === 'start') {
             await this.sendMessage(chatId, `<b>🙏 东方玄学 2.0 乾坤面板</b>\n请选择您要进行的祈福：`, {
                 reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
             });
             return;
         }
 
-        if (data === 'menu_draw') {
+        if (data === 'menu_draw' || data === 'chouqian') {
             await this.sendFortunePicker(chatId, user);
             return;
         }
 
-        if (data === 'menu_profile') {
+        if (data === 'menu_profile' || data === 'my') {
             await this.sendUserProfile(chatId, user);
             return;
         }
 
-        if (data === 'menu_buy') {
+        if (data === 'menu_buy' || data === 'cmd_buy' || data === 'buy_vip') {
             await this.sendStarsRechargeMenu(chatId, user);
             return;
         }
 
-        if (data === 'act_daily_checkin') {
+        if (data === 'act_daily_checkin' || data === 'daily_sign') {
             await this.handleDailyCheckIn(chatId, user);
+            return;
+        }
+
+        if (data === 'confirm_service_deduct') {
+            await this.sendMessage(chatId, `✅ <b>积分扣除与测算已确认</b>\n宗师正在调谐五行八卦为缘主推演天机...`);
+            return;
+        }
+
+        if (data === 'cancel_service_deduct') {
+            await this.sendMessage(chatId, `❌ <b>已取消本次测算</b>\n未扣除任何功德积分，善信可随时重新测算。`);
             return;
         }
 
@@ -1261,6 +1343,11 @@ class TelegramBotManager {
             });
             return;
         }
+
+        // 8. 兜底回复：未明确匹配的回调绝不静默无反应
+        await this.sendMessage(chatId, `🙏 善信，已收到您的操作指引。请选择您要进行的祈福或测算：`, {
+            reply_markup: { inline_keyboard: this.buildFortuneSelectionKeyboard() }
+        });
     }
 }
 

@@ -10,7 +10,7 @@
 const SBTI_DIMS = {
     apathy: { cn: '躺平指数', en: 'ZZZZ', emoji: '😴', color: '#636e72' },
     ego:    { cn: '自我中心值', en: 'MALO', emoji: '🪞', color: '#fdcb6e' },
-    chaos:  { cn: '疯狂浓度', en: 'FUCK', emoji: '🌀', color: '#e17055' },
+    chaos:  { cn: '发疯浓度', en: 'FUCK', emoji: '🌀', color: '#e17055' },
     grind:  { cn: '卷王系数', en: 'GRND', emoji: '💼', color: '#0984e3' },
     vibe:   { cn: '氛围感知力', en: 'VIBE', emoji: '✨', color: '#e84393' },
     lore:   { cn: '人设稳定度', en: 'LORE', emoji: '🎭', color: '#00cec9' },
@@ -612,39 +612,50 @@ function buildAIReport(scores, labelCn) {
         return '极弱';
     }
     
-    const scoresLine = sortedDims.map(d => `• ${emoji(d.key)} ${cn(d.key)}：${d.val}分（${level(d.val)}）`).join('\n');
+    const dimsOrder = [
+        ['ego', '🪞', '自我中心值'],
+        ['chaos', '🌀', '发疯浓度'],
+        ['grind', '💼', '卷王系数'],
+        ['vibe', '✨', '氛围感知力'],
+        ['lore', '🎭', '人设稳定度'],
+        ['apathy', '😴', '躺平指数']
+    ];
+    const scoresLine = dimsOrder.map(([k, e, n]) => {
+        const val = Math.round(scores[k] || 0);
+        return `• ${e} ${n}：${val}分（${level(val)}）`;
+    }).join('\n');
     
     // 基于人格标签生成针对性诊断
     if (labelCn.includes('冷眼旁观者')) {
-        return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。数据分析表明，你的「${cn(primary)}」和「${cn(secondary)}」是核心驱动力。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 保持距离，观察为主\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 辅助决策工具\n- 高躺平 + 适度自我 = 「精致旁观者」\n\n建议：你擅长在复杂社交中保持清醒，建议发挥这一优势。`;
+        return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。数据分析表明，你的「${cn(primary)}」和「${cn(secondary)}」是核心驱动力。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 保持距离，观察为主\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 辅助决策工具\n- 高躺平 + 适度自我 = 「精致旁观者」\n\n建议：你擅长在复杂社交中保持清醒，建议发挥这一优势。`;
     }
     
     if (labelCn.includes('主角') || labelCn.includes('自我')) {
-        return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。你的行为以自我为核心驱动力。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 强烈的自我意识\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 社交策略辅助\n- 自我驱动 + 适当疯狂 = 「舞台主角」\n\n建议：善用主角光环影响周围，但注意不要过度自我。`;
+        return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。你的行为以自我为核心驱动力。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 强烈的自我意识\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 社交策略辅助\n- 自我驱动 + 适当疯狂 = 「舞台主角」\n\n建议：善用主角光环影响周围，但注意不要过度自我。`;
     }
     
     if (labelCn.includes('躺平') || labelCn.includes('佛系')) {
-        return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。能量守恒是你的核心原则。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 高效节能模式\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 辅助应对策略\n- 低消耗 + 适当输出 = 「战略性躺平」\n\n建议：躺平不是摆烂，是在等待合适的出击时机。`;
+        return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。能量守恒是你的核心原则。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 高效节能模式\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 辅助应对策略\n- 低消耗 + 适当输出 = 「战略性躺平」\n\n建议：躺平不是摆烂，是在等待合适的出击时机。`;
     }
     
-    if (labelCn.includes('疯狂') || labelCn.includes('混沌')) {
-        return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。混乱是你的创造力来源。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 打破常规的原动力\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 失控边界控制\n- 高混乱 + 高能量 = 「气氛制造机」\n\n建议：你的发疯是有目的的发疯，关键时刻要能收回来。`;
+    if (labelCn.includes('疯狂') || labelCn.includes('混沌') || labelCn.includes('发疯')) {
+        return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。混乱是你的创造力来源。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 打破常规的原动力\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 失控边界控制\n- 高混乱 + 高能量 = 「气氛制造机」\n\n建议：你的发疯是有目的的发疯，关键时刻要能收回来。`;
     }
     
     if (labelCn.includes('卷王') || labelCn.includes('效率')) {
-        return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。效率是你的人生信仰。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 目标导向极强\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 成就辅助动力\n- 高卷王 + 适当自我 = 「精英制造机」\n\n建议：卷要有方向，避免无效内卷。适当躺平可以走更远。`;
+        return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。效率是你的人生信仰。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 目标导向极强\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 成就辅助动力\n- 高卷王 + 适当自我 = 「精英制造机」\n\n建议：卷要有方向，避免无效内卷。适当躺平可以走更远。`;
     }
     
     if (labelCn.includes('氛围') || labelCn.includes('共情')) {
-        return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。你是天然的社交雷达。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 敏锐的感知力\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 社交润滑剂\n- 高氛围 + 高共情 = 「社交温度计」\n\n建议：你总能第一时间读懂空气，但别被他人的情绪绑架。`;
+        return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。你是天然的社交雷达。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 敏锐的感知力\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 社交润滑剂\n- 高氛围 + 高共情 = 「社交温度计」\n\n建议：你总能第一时间读懂空气，但别被他人的情绪绑架。`;
     }
     
     if (labelCn.includes('人设') || labelCn.includes('角色')) {
-        return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。你是自我形象的艺术家。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 精心维护的人设\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 形象管理辅助\n- 高人设 + 适当疯狂 = 「反差萌制造者」\n\n建议：人设是你的一部分，但真实的你更有魅力。`;
+        return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。你是自我形象的艺术家。\n\n人格特征：\n- ${emoji(primary)} ${cn(primary)} ${primaryScore}分 → 精心维护的人设\n- ${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分 → 形象管理辅助\n- 高人设 + 适当疯狂 = 「反差萌制造者」\n\n建议：人设是你的一部分，但真实的你更有魅力。`;
     }
     
     // 默认诊断
-    return `📊 【${labelCn}】人格分析\n\n六维分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。\n\n核心特征：\n- 主维度：${emoji(primary)} ${cn(primary)} ${primaryScore}分\n- 次维度：${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分\n- 六维总分：${total}分 / 60分\n\n建议：了解自己的优势领域，持续优化人格表现。`;
+    return `📊 【${labelCn}】人格分析\n\n分数分布：\n${scoresLine}\n\n🧠 AI诊断：\n\n你是典型的【${labelCn}】人格。\n\n核心特征：\n- 主维度：${emoji(primary)} ${cn(primary)} ${primaryScore}分\n- 次维度：${emoji(secondary)} ${cn(secondary)} ${secondaryScore}分\n- 六维总分：${total}分 / 60分\n\n建议：了解自己的优势领域，持续优化人格表现。`;
 }
 
 // 基于分数推导人格标签

@@ -92,8 +92,8 @@
         if (remainingEl) remainingEl.textContent = AppState.userTimes;
         if (pointsEl) pointsEl.textContent = AppState.userPoints;
 
-        // 管理员判定：持有有效管理 Token 或经由服务端确认的管理员
-        const isVerifiedAdmin = (!!AppState.isAdmin && AppState.userRole === 'admin') || !!AppState.adminToken;
+        // 管理员判定：严格经由服务端白名单确认的管理员
+        const isVerifiedAdmin = !!AppState.isAdmin && AppState.userRole === 'admin';
 
         if (proBadge) {
             if (isVerifiedAdmin) {
@@ -111,16 +111,16 @@
             }
         }
 
-        // 管理后台入口（顶部工具栏管理按键与底栏入口始终对缘主开放供点击进入/登录校验）
+        // 管理后台入口（严格权限控制：非 TELEGRAM_ADMIN_IDS 管理员白名单中的用户绝不展示管理入口）
         const adminQuickBtn = document.getElementById('admin-quick-btn');
         if (adminQuickBtn) {
-            adminQuickBtn.style.display = 'inline-block';
+            adminQuickBtn.style.setProperty('display', isVerifiedAdmin ? 'inline-block' : 'none', 'important');
         }
         if (adminLoginTrigger) {
-            adminLoginTrigger.style.display = 'inline-block';
+            adminLoginTrigger.style.setProperty('display', isVerifiedAdmin ? 'inline-block' : 'none', 'important');
         }
         if (adminBtn) {
-            adminBtn.style.display = isVerifiedAdmin ? 'flex' : 'none';
+            adminBtn.style.setProperty('display', isVerifiedAdmin ? 'flex' : 'none', 'important');
         }
     }
 
@@ -163,7 +163,7 @@
                     const u = data.user;
                     AppState.userTimes = u.times !== undefined ? u.times : 3;
                     AppState.userPoints = u.points || 0;
-                    if (u.isAdmin || AppState.adminToken) {
+                    if (u.isAdmin && u.role === 'admin') {
                         AppState.isAdmin = true;
                         AppState.userRole = 'admin';
                         AppState.isPro = true;
@@ -171,6 +171,13 @@
                         AppState.isAdmin = false;
                         AppState.userRole = u.role || 'user';
                         AppState.isPro = !!u.isPro;
+                        // 清除非白名单用户的本地管理员凭证
+                        AppState.adminToken = '';
+                        AppState.adminPassword = '';
+                        localStorage.removeItem('ai_chouqian_admin_token');
+                        localStorage.removeItem('agy_admin_token');
+                        localStorage.removeItem('ai_chouqian_admin_pwd');
+                        localStorage.removeItem('agy_admin_pwd');
                     }
                     AppState.proExpireAt = u.proExpireAt;
                     updateQuotaDisplay();
@@ -1415,7 +1422,7 @@
                 if (e.target === modal) closeModal();
             };
 
-            // 1. 系统全途径分享（严格分享画卷截图图片文件，杜绝纯文字）
+            // 1. 系统全途径分享（完美兼容 Mac Telegram 桌面端与手机端，避免触发 Mac 沙盒权限弹窗）
             const handleSysShare = async () => {
                 const tg = window.Telegram?.WebApp;
                 if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
@@ -1425,7 +1432,36 @@
                     const blob = await res.blob();
                     const file = new File([blob], "福缘画卷_" + titleStr + ".png", { type: "image/png" });
 
-                    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                    const isMacOrDesktop = (
+                        tg?.platform === 'macos' ||
+                        tg?.platform === 'tdesktop' ||
+                        /Macintosh|Mac OS X/i.test(navigator.userAgent)
+                    );
+
+                    // 在 macOS Telegram 桌面端环境中，navigator.share({ files }) 会触发 Mac 沙盒容器权限弹窗错误
+                    // 针对桌面端优先写入系统剪贴板（支持直接 ⌘+V 粘贴图片发送），并同步触发下载保存原图
+                    if (isMacOrDesktop) {
+                        let copied = false;
+                        if (navigator.clipboard && window.ClipboardItem) {
+                            try {
+                                await navigator.clipboard.write([
+                                    new ClipboardItem({ 'image/png': blob })
+                                ]);
+                                copied = true;
+                            } catch (clipErr) {
+                                console.warn("桌面端写入图片剪贴板降级:", clipErr);
+                            }
+                        }
+
+                        if (copied) {
+                            this.showToast("✅ 画卷已复制到剪贴板，可在聊天框按 ⌘+V 粘贴发送！");
+                            handleSaveImg();
+                            return;
+                        }
+                    }
+
+                    // 移动端或通用环境：尝试系统级文件分享
+                    if (!isMacOrDesktop && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
                         await navigator.share({
                             title: "福缘画卷 · " + titleStr,
                             files: [file]
@@ -1438,13 +1474,14 @@
                     console.warn("系统直接分享图片文件失败，尝试降级处理:", e);
                 }
 
-                // 降级：复制签文并提示长按保存
-                if (navigator.clipboard) {
+                // 降级：复制签文并自动保存原图
+                if (navigator.clipboard?.writeText) {
                     await navigator.clipboard.writeText(shareText).catch(() => {});
-                    this.showToast('✅ 签诗文案已复制，图片可直接长按或点击保存相册');
+                    this.showToast('✅ 签诗文案已复制，正为您保存画卷原图...');
                 } else {
-                    this.showToast('可长按上方画卷进行保存或转发');
+                    this.showToast('正为您保存画卷原图，可直接在聊天中转发');
                 }
+                handleSaveImg();
             };
 
             // 2. 保存画卷原图至手机相册 / 系统相册
@@ -1788,6 +1825,10 @@
 
         // 管理员控制台与事件
         showAdminModal() {
+            // 严格安全控制：不在 TELEGRAM_ADMIN_IDS 管理员白名单中的用户禁止打开任何管理界面
+            if (!AppState.isAdmin || AppState.userRole !== 'admin') {
+                return;
+            }
             const modal = document.getElementById('admin-modal');
             if (!modal) return;
             modal.classList.remove('hidden');

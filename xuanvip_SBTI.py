@@ -2206,10 +2206,9 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
     
     all_scores = list(scores.values())
     total = sum(all_scores)
-    sorted_dims = sorted(scores.items(), key=lambda x: x[1], reverse=True)
     
-    def cn(dim): return SBTI_DIMS[dim]['cn']
-    def emoji(dim): return SBTI_DIMS[dim]['emoji']
+    def cn(dim): return SBTI_DIMS.get(dim, {}).get('cn', dim)
+    def emoji(dim): return SBTI_DIMS.get(dim, {}).get('emoji', '❓')
     def level(s):
         if s >= 9: return "极强"
         elif s >= 7: return "较强"
@@ -2217,20 +2216,33 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
         elif s >= 3: return "较弱"
         else: return "极弱"
     
+    dims_order = [
+        ('ego', '🪞', '自我中心值'),
+        ('chaos', '🌀', '发疯浓度'),
+        ('grind', '💼', '卷王系数'),
+        ('vibe', '✨', '氛围感知力'),
+        ('lore', '🎭', '人设稳定度'),
+        ('apathy', '😴', '躺平指数'),
+    ]
+    score_lines = "\n".join(
+        f"• {e} {n}：{scores.get(d, 0)}分（{level(scores.get(d, 0))}）"
+        for d, e, n in dims_order
+    )
+    
     # 基于人格标签生成针对性诊断
     if '冷眼旁观者' in label_cn:
         return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。数据分析表明，你的「{cn(primary)}」和「{cn(secondary)}」是核心驱动力。
 
 人格特征：
-- {emoji(primary)} {cn(primary)} {{primary_score}}分 → 保持距离，观察为主
-- {emoji(secondary)} {cn(secondary)} {{secondary_score}}分 → 辅助决策工具
+- {emoji(primary)} {cn(primary)} {primary_score}分 → 保持距离，观察为主
+- {emoji(secondary)} {cn(secondary)} {secondary_score}分 → 辅助决策工具
 - 高躺平 + 适度自我 = 「精致旁观者」
 
 建议：你擅长在复杂社交中保持清醒，建议发挥这一优势。"""
@@ -2238,16 +2250,16 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
     elif '主角' in label_cn or '自我' in label_cn:
         return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。你的行为以自我为核心驱动力。
 
 人格特征：
-- {emoji(primary)} {cn(primary)} {{primary_score}}分 → 强烈的自我意识
-- {emoji(secondary)} {cn(secondary)} {{secondary_score}}分 → 社交策略辅助
+- {emoji(primary)} {cn(primary)} {primary_score}分 → 强烈的自我意识
+- {emoji(secondary)} {cn(secondary)} {secondary_score}分 → 社交策略辅助
 - 自我驱动 + 适当疯狂 = 「舞台主角」
 
 建议：善用主角光环影响周围，但注意不要过度自我。"""
@@ -2255,33 +2267,33 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
     elif '躺平' in label_cn or '佛系' in label_cn:
         return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。能量守恒是你的核心原则。
 
 人格特征：
-- {emoji(primary)} {cn(primary)} {{primary_score}}分 → 高效节能模式
-- {emoji(secondary)} {cn(secondary)} {{secondary_score}}分 → 辅助应对策略
+- {emoji(primary)} {cn(primary)} {primary_score}分 → 高效节能模式
+- {emoji(secondary)} {cn(secondary)} {secondary_score}分 → 辅助应对策略
 - 低消耗 + 适当输出 = 「战略性躺平」
 
 建议：躺平不是摆烂，是在等待合适的出击时机。"""
     
-    elif '疯狂' in label_cn or '混沌' in label_cn:
+    elif '疯狂' in label_cn or '混沌' in label_cn or '发疯' in label_cn:
         return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。混乱是你的创造力来源。
 
 人格特征：
-- {emoji(primary)} {cn(primary)} {{primary_score}}分 → 打破常规的原动力
-- {emoji(secondary)} {cn(secondary)} {{secondary_score}}分 → 失控边界控制
+- {emoji(primary)} {cn(primary)} {primary_score}分 → 打破常规的原动力
+- {emoji(secondary)} {cn(secondary)} {secondary_score}分 → 失控边界控制
 - 高混乱 + 高能量 = 「气氛制造机」
 
 建议：你的发疯是有目的的发疯，关键时刻要能收回来。"""
@@ -2289,16 +2301,16 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
     elif '卷王' in label_cn or '效率' in label_cn:
         return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。效率是你的人生信仰。
 
 人格特征：
-- {emoji(primary)} {cn(primary)} {{primary_score}}分 → 目标导向极强
-- {emoji(secondary)} {cn(secondary)} {{secondary_score}}分 → 成就辅助动力
+- {emoji(primary)} {cn(primary)} {primary_score}分 → 目标导向极强
+- {emoji(secondary)} {cn(secondary)} {secondary_score}分 → 成就辅助动力
 - 高卷王 + 适当自我 = 「精英制造机」
 
 建议：卷要有方向，避免无效内卷。适当躺平可以走更远。"""
@@ -2306,16 +2318,16 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
     elif '氛围' in label_cn or '共情' in label_cn:
         return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。你是天然的社交雷达。
 
 人格特征：
-- {emoji(primary)} {cn(primary)} {{primary_score}}分 → 敏锐的感知力
-- {emoji(secondary)} {cn(secondary)} {{secondary_score}}分 → 社交润滑剂
+- {emoji(primary)} {cn(primary)} {primary_score}分 → 敏锐的感知力
+- {emoji(secondary)} {cn(secondary)} {secondary_score}分 → 社交润滑剂
 - 高氛围 + 高共情 = 「社交温度计」
 
 建议：你总能第一时间读懂空气，但别被他人的情绪绑架。"""
@@ -2323,16 +2335,16 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
     elif '人设' in label_cn or '角色' in label_cn:
         return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。你是自我形象的艺术家。
 
 人格特征：
-- {emoji(primary)} {cn(primary)} {{primary_score}}分 → 精心维护的人设
-- {emoji(secondary)} {cn(secondary)} {{secondary_score}}分 → 形象管理辅助
+- {emoji(primary)} {cn(primary)} {primary_score}分 → 精心维护的人设
+- {emoji(secondary)} {cn(secondary)} {secondary_score}分 → 形象管理辅助
 - 高人设 + 适当疯狂 = 「反差萌制造者」
 
 建议：人设是你的一部分，但真实的你更有魅力。"""
@@ -2340,17 +2352,17 @@ def sbti_build_ai_report(scores: dict, label_cn: str) -> str:
     # 默认诊断
     return f"""📊 【{label_cn}】人格分析
 
-六维分数分布：
-{chr(10).join(f'• {emoji(d)} {cn(d)}：{{s}}分（{{level(s)}}）' for d, s in sorted_dims)}
+分数分布：
+{score_lines}
 
 🧠 AI诊断：
 
 你是典型的【{label_cn}】人格。
 
 核心特征：
-- 主维度：{emoji(primary)} {cn(primary)} {{primary_score}}分
-- 次维度：{emoji(secondary)} {cn(secondary)} {{secondary_score}}分
-- 六维总分：{{total}}分 / 60分
+- 主维度：{emoji(primary)} {cn(primary)} {primary_score}分
+- 次维度：{emoji(secondary)} {cn(secondary)} {secondary_score}分
+- 六维总分：{total}分 / 60分
 
 建议：了解自己的优势领域，持续优化人格表现。"""
 
@@ -3378,6 +3390,22 @@ def handle_recharge_or_sign_callback(call):
                 f"🎉 *每日虔诚祈福 · 签到功德圆满！*\n\n✨ 获得福报加持：*+{award} 功德积分*\n💰 当前功德总计：*{user_obj['points']} 积分*",
                 parse_mode='Markdown'
             )
+
+@tb.callback_query_handler(func=lambda call: True)
+def handle_fallback_callback(call):
+    """兜底并处理所有导航与灵签按钮回调，确保绝不静默"""
+    tb.answer_callback_query(call.id)
+    data = getattr(call, 'data', '') or ''
+    if data in ['menu_draw', 'chouqian']:
+        tb.send_message(call.message.chat.id, "🎋 请挑选您要请教的签种：观音灵签、关帝灵签、月老灵签、财神灵签、文昌灵签、土地公灵签、黄大仙灵签、太岁灵签。")
+    elif data in ['menu_profile', 'my']:
+        my_cmd(call.message)
+    elif data in ['menu_buy', 'cmd_buy', 'buy_vip']:
+        stars_recharge_cmd(call.message)
+    elif data in ['menu_start', 'start']:
+        start_cmd(call.message)
+    else:
+        tb.send_message(call.message.chat.id, "🙏 善信，已收到您的指引。请使用下方功能菜单或发送生辰开启测算：", reply_markup=main_menu())
 
 @tb.pre_checkout_query_handler(func=lambda query: True)
 def handle_stars_pre_checkout(query):

@@ -194,14 +194,24 @@ function saveUsersData(data) {
 }
 
 function isUserAdmin(user, tgUser = null) {
-    if (user?.role === 'admin') return true;
     const cfg = getConfig();
     const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
-    const userTgId = (tgUser?.id ? String(tgUser.id) : null) || (user?.tgId ? String(user.tgId) : null) || (user?.id && user.id.startsWith('tg_') ? user.id.replace('tg_', '') : null);
+    const envAdminIdsStr = process.env.TELEGRAM_ADMIN_IDS || process.env.ADMIN_TELEGRAM_IDS || process.env.TELEGRAM_ADMIN_ID || process.env.ADMIN_IDS || process.env.ADMIN_ID;
+    if (envAdminIdsStr) {
+        envAdminIdsStr.split(/[,，\s]+/).map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean).forEach(id => {
+            if (!adminIds.includes(id)) adminIds.push(id);
+        });
+    }
+    const userTgId = (tgUser?.id ? String(tgUser.id) : null) || (user?.tgId ? String(user.tgId) : null) || (user?.id && String(user.id).startsWith('tg_') ? String(user.id).replace('tg_', '') : null);
 
     if (userTgId && adminIds.includes(userTgId)) {
         return true;
     }
+    // 严格安全策略：若配置了 Telegram 管理员白名单，非白名单用户绝不可判定为管理员
+    if (adminIds.length > 0) {
+        return false;
+    }
+    if (user?.role === 'admin') return true;
     return false;
 }
 
@@ -1708,6 +1718,18 @@ app.post("/api/share/upload-scroll", express.json({ limit: "15mb" }), (req, res)
     } catch (err) {
         console.error("保存画卷图片异常:", err);
         res.status(500).json({ success: false, error: "保存画卷失败" });
+    }
+});
+
+// 支持 Telegram Webhook 接收（同时支持 Webhook 与 Polling 两种模式，保证各种部署环境下的消息与按钮无缝触达）
+app.post(['/webhook', '/api/telegram/webhook', '/telegram/webhook'], express.json(), async (req, res) => {
+    res.status(200).json({ ok: true });
+    if (global.botInstance && req.body) {
+        try {
+            await global.botInstance.handleUpdate(req.body);
+        } catch (e) {
+            console.error('[Telegram Webhook] 处理更新异常:', e);
+        }
     }
 });
 
