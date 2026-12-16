@@ -3061,6 +3061,79 @@ def get_config():
         cfg['adminConfig']['adminTelegramIds'] = list(dict.fromkeys([str(x) for x in cfg['adminConfig'].get('adminTelegramIds', [])] + env_ids))
     return cfg
 
+def get_postgres_driver():
+    """
+    安全获取 PostgreSQL 驱动库，优先加载 psycopg2 / psycopg2-binary，
+    若当前环境缺失则尝试即时动态安装，避免抛出 No module named 'psycopg2'
+    """
+    try:
+        import psycopg2
+        return psycopg2, None
+    except ImportError:
+        pass
+
+    try:
+        import psycopg as psycopg2
+        return psycopg2, None
+    except ImportError:
+        pass
+
+    try:
+        import subprocess, sys
+        res = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "psycopg2-binary>=2.9.9", "--quiet"],
+            capture_output=True,
+            text=True,
+            timeout=45
+        )
+        if res.returncode == 0:
+            import psycopg2
+            return psycopg2, None
+    except Exception as install_err:
+        logger.warning(f"动态安装 psycopg2-binary 失败: {install_err}")
+
+    return None, "未检测到 psycopg2 驱动。已在 requirements.txt 中补全 psycopg2-binary，Node.js 主服务已使用 pg 原生驱动正常连接数据库。"
+
+def save_config(cfg):
+    """
+    持久化系统配置至本地文件与云端数据库 (PostgreSQL)
+    """
+    if not cfg or not isinstance(cfg, dict):
+        return False
+    try:
+        if 'siteConfig' in cfg and isinstance(cfg['siteConfig'], dict) and 'brandTitle' in cfg['siteConfig']:
+            cfg['siteConfig']['brandTitle'] = str(cfg['siteConfig']['brandTitle']).replace('东方玄学', 'AI灵签').replace('AI好签', 'AI灵签')
+        os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
+        with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+
+        # 若配置了 DATABASE_URL，双写持久化至 PostgreSQL app_config 表
+        db_url = os.environ.get('DATABASE_URL')
+        if db_url:
+            try:
+                pg_driver, _ = get_postgres_driver()
+                if pg_driver:
+                    conn = pg_driver.connect(db_url, sslmode='require')
+                    with conn.cursor() as cur:
+                        cur.execute("""
+                            CREATE TABLE IF NOT EXISTS app_config (
+                                key VARCHAR(64) PRIMARY KEY,
+                                data JSONB NOT NULL,
+                                updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+                            );
+                            INSERT INTO app_config (key, data, updated_at)
+                            VALUES ('site_config', %s, NOW())
+                            ON CONFLICT (key) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW();
+                        """, (json.dumps(cfg, ensure_ascii=False),))
+                    conn.commit()
+                    conn.close()
+            except Exception as e_db:
+                logger.warning(f"save_config 写入数据库异常（本地已成功落盘）: {e_db}")
+        return True
+    except Exception as e:
+        logger.error(f"保存 config.json 异常: {e}")
+        return False
+
 def get_users_data():
     data = {"users": {}, "defaultTimes": 3}
     if os.path.exists(USERS_FILE):
@@ -4913,21 +4986,25 @@ if FLASK_AVAILABLE:
 
     @app.route('/api/admin/config/update', methods=['POST'])
     def api_admin_config_update():
-        is_auth, _ = verify_flask_admin_auth()
-        if not is_auth:
-            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
-        payload = request.get_json(silent=True, force=True) or {}
-        if 'newConfig' in payload:
-            payload = payload['newConfig']
-        cfg = get_config()
-        for k in ['siteConfig', 'uiTexts', 'fortuneTypeSettings', 'starsPackages', 'adminConfig', 'paidServices']:
-            if k in payload:
-                if isinstance(payload[k], dict) and isinstance(cfg.get(k), dict):
-                    cfg[k].update(payload[k])
-                else:
-                    cfg[k] = payload[k]
-        save_config(cfg)
-        return jsonify({"success": True, "config": cfg})
+        try:
+            is_auth, _ = verify_flask_admin_auth()
+            if not is_auth:
+                return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+            payload = request.get_json(silent=True, force=True) or {}
+            if 'newConfig' in payload:
+                payload = payload['newConfig']
+            cfg = get_config()
+            for k in ['siteConfig', 'uiTexts', 'fortuneTypeSettings', 'starsPackages', 'adminConfig', 'paidServices']:
+                if k in payload:
+                    if isinstance(payload[k], dict) and isinstance(cfg.get(k), dict):
+                        cfg[k].update(payload[k])
+                    else:
+                        cfg[k] = payload[k]
+            save_config(cfg)
+            return jsonify({"success": True, "config": cfg})
+        except Exception as e:
+            logger.error(f"更新系统配置异常: {e}")
+            return jsonify({"success": False, "error": f"保存失败: {str(e)}"}), 500
 
     @app.route('/api/admin/user/update', methods=['POST'])
     def api_admin_user_update():
@@ -5046,39 +5123,6 @@ if FLASK_AVAILABLE:
         data['users'] = preserved
         save_users_data(data)
         return jsonify({"success": True, "message": "用户数据已清0", "remainingCount": len(preserved)})
-
-    def get_postgres_driver():
-        """
-        安全获取 PostgreSQL 驱动库，优先加载 psycopg2 / psycopg2-binary，
-        若当前环境缺失则尝试即时动态安装，避免抛出 No module named 'psycopg2'
-        """
-        try:
-            import psycopg2
-            return psycopg2, None
-        except ImportError:
-            pass
-
-        try:
-            import psycopg as psycopg2
-            return psycopg2, None
-        except ImportError:
-            pass
-
-        try:
-            import subprocess, sys
-            res = subprocess.run(
-                [sys.executable, "-m", "pip", "install", "psycopg2-binary>=2.9.9", "--quiet"],
-                capture_output=True,
-                text=True,
-                timeout=45
-            )
-            if res.returncode == 0:
-                import psycopg2
-                return psycopg2, None
-        except Exception as install_err:
-            logger.warning(f"动态安装 psycopg2-binary 失败: {install_err}")
-
-        return None, "未检测到 psycopg2 驱动。已在 requirements.txt 中补全 psycopg2-binary，Node.js 主服务已使用 pg 原生驱动正常连接数据库。"
 
     @app.route('/api/admin/db/status', methods=['GET'])
     def api_admin_db_status():
