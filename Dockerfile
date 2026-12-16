@@ -7,6 +7,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     python3 \
     python3-pip \
     gcc \
+    libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
 # 安装 Node 生产依赖

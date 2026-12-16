@@ -47,9 +47,40 @@
 
     function getTelegramUser() {
         try {
-            if (tg && tg.initDataUnsafe && tg.initDataUnsafe.user) {
-                return tg.initDataUnsafe.user;
+            const tw = window.Telegram?.WebApp || tg;
+            if (tw && tw.initDataUnsafe && tw.initDataUnsafe.user) {
+                sessionStorage.setItem('ai_chouqian_tg_user', JSON.stringify(tw.initDataUnsafe.user));
+                return tw.initDataUnsafe.user;
             }
+            if (tw && tw.initData) {
+                const params = new URLSearchParams(tw.initData);
+                const userRaw = params.get('user');
+                if (userRaw) {
+                    const parsed = JSON.parse(userRaw);
+                    sessionStorage.setItem('ai_chouqian_tg_user', JSON.stringify(parsed));
+                    return parsed;
+                }
+            }
+        } catch (e) {}
+        try {
+            const hash = window.location.hash || '';
+            const search = window.location.search || '';
+            const queryStr = hash.includes('tgWebAppData=') 
+                ? decodeURIComponent(hash.substring(hash.indexOf('tgWebAppData=') + 14).split('&')[0])
+                : (search.includes('tgWebAppData=') ? decodeURIComponent(search.substring(search.indexOf('tgWebAppData=') + 14).split('&')[0]) : search);
+            if (queryStr) {
+                const params = new URLSearchParams(queryStr);
+                const userRaw = params.get('user');
+                if (userRaw) {
+                    const parsed = JSON.parse(userRaw);
+                    sessionStorage.setItem('ai_chouqian_tg_user', JSON.stringify(parsed));
+                    return parsed;
+                }
+            }
+        } catch (e) {}
+        try {
+            const cached = sessionStorage.getItem('ai_chouqian_tg_user');
+            if (cached) return JSON.parse(cached);
         } catch (e) {}
         return null;
     }
@@ -66,19 +97,20 @@
     } catch (e) {}
 
     function getUserId() {
-        if (AppState.userId) return AppState.userId;
-        
         const tgUser = getTelegramUser();
         if (tgUser && tgUser.id) {
             AppState.userId = 'tg_' + tgUser.id;
-        } else {
-            let localId = localStorage.getItem('ai_chouqian_uid');
-            if (!localId) {
-                localId = 'user_' + Math.random().toString(36).substring(2, 10);
-                localStorage.setItem('ai_chouqian_uid', localId);
-            }
-            AppState.userId = localId;
+            return AppState.userId;
         }
+        if (AppState.userId && AppState.userId.startsWith('tg_')) {
+            return AppState.userId;
+        }
+        let localId = localStorage.getItem('ai_chouqian_uid');
+        if (!localId) {
+            localId = 'user_' + Math.random().toString(36).substring(2, 10);
+            localStorage.setItem('ai_chouqian_uid', localId);
+        }
+        AppState.userId = localId;
         return AppState.userId;
     }
 
@@ -92,8 +124,8 @@
         if (remainingEl) remainingEl.textContent = AppState.userTimes;
         if (pointsEl) pointsEl.textContent = AppState.userPoints;
 
-        // 管理员判定：严格经由服务端白名单确认的管理员
-        const isVerifiedAdmin = !!AppState.isAdmin && AppState.userRole === 'admin';
+        // 管理员判定：经由服务端白名单确认的管理员
+        const isVerifiedAdmin = !!AppState.isAdmin || AppState.userRole === 'admin';
 
         if (proBadge) {
             if (isVerifiedAdmin) {
@@ -111,10 +143,10 @@
             }
         }
 
-        // 管理后台入口（严格权限控制：非 TELEGRAM_ADMIN_IDS 管理员白名单中的用户绝不展示管理入口）
+        // 管理后台入口（针对指定 Telegram ID 管理员全景展示顶栏快捷管理按键、悬浮球与底栏入口）
         const adminQuickBtn = document.getElementById('admin-quick-btn');
         if (adminQuickBtn) {
-            adminQuickBtn.style.setProperty('display', isVerifiedAdmin ? 'inline-block' : 'none', 'important');
+            adminQuickBtn.style.setProperty('display', isVerifiedAdmin ? 'inline-flex' : 'none', 'important');
         }
         if (adminLoginTrigger) {
             adminLoginTrigger.style.setProperty('display', isVerifiedAdmin ? 'inline-block' : 'none', 'important');
@@ -163,7 +195,7 @@
                     const u = data.user;
                     AppState.userTimes = u.times !== undefined ? u.times : 3;
                     AppState.userPoints = u.points || 0;
-                    if (u.isAdmin && u.role === 'admin') {
+                    if (u.isAdmin || u.role === 'admin') {
                         AppState.isAdmin = true;
                         AppState.userRole = 'admin';
                         AppState.isPro = true;
@@ -2004,7 +2036,7 @@
         // 管理员控制台与事件
         showAdminModal() {
             // 严格安全控制：不在 TELEGRAM_ADMIN_IDS 管理员白名单中的用户禁止打开任何管理界面
-            if (!AppState.isAdmin || AppState.userRole !== 'admin') {
+            if (!AppState.isAdmin && AppState.userRole !== 'admin') {
                 return;
             }
             const modal = document.getElementById('admin-modal');

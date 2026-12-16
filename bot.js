@@ -441,13 +441,17 @@ class TelegramBotManager {
     /**
      * 生成底部常驻回复菜单键盘 (ReplyKeyboardMarkup)
      */
-    buildReplyKeyboard() {
+    buildReplyKeyboard(user = null) {
+        const isAdmin = user && (typeof this.isUserAdmin === 'function' ? this.isUserAdmin(user, { id: user.tgId }) : user.role === 'admin');
+        const fourthRow = isAdmin
+            ? [{ text: '👤 我的档案' }, { text: '🙏 每日签到' }, { text: '⚙️ 管理后台' }]
+            : [{ text: '👤 我的档案' }, { text: '🙏 每日签到' }, { text: '📚 帮助' }];
         return {
             keyboard: [
                 [{ text: '🎋 祈福求签' }, { text: '🔮 八字算命' }, { text: '💕 姻缘测算' }],
                 [{ text: '✨ 紫微斗数' }, { text: '🌤️ 今日运势' }, { text: '🕐 吉时查询' }],
                 [{ text: '🍼 取名能手' }, { text: '🧬 SBTI测试' }, { text: '⭐️ 功德充值与VIP' }],
-                [{ text: '👤 我的档案' }, { text: '🙏 每日签到' }, { text: '📚 帮助' }]
+                fourthRow
             ],
             resize_keyboard: true,
             is_persistent: true
@@ -457,7 +461,7 @@ class TelegramBotManager {
     /**
      * 生成八大签种内联键盘 (2列排版)
      */
-    buildFortuneSelectionKeyboard() {
+    buildFortuneSelectionKeyboard(user = null) {
         const keyboard = [];
         const config = this.getCurrentConfig();
         const settings = config.fortuneTypeSettings || {};
@@ -492,6 +496,11 @@ class TelegramBotManager {
             keyboard.unshift([
                 { text: '🔮 进入 Mini App 3D星环体验', web_app: { url: this.webAppUrl } }
             ]);
+        }
+
+        const isAdmin = user && (typeof this.isUserAdmin === 'function' ? this.isUserAdmin(user, { id: user.tgId }) : user.role === 'admin');
+        if (isAdmin) {
+            keyboard.push([{ text: '👑 管理后台控制台', callback_data: 'admin_refresh' }]);
         }
 
         return keyboard;
@@ -567,7 +576,7 @@ class TelegramBotManager {
         if (text.startsWith('/start')) {
             // 先发送底部持久菜单键盘，确保各客户端底部始终显示 12 项功能图标
             await this.sendMessage(chatId, `🏛️ <b>欢迎来到 AI灵签 2.0</b>\n融合东方易经象数玄学与 AI 大模型智能推演系统`, {
-                reply_markup: this.buildReplyKeyboard()
+                reply_markup: this.buildReplyKeyboard(user)
             }).catch(() => {});
 
             const welcomeMsg = `<b>🙏 欢迎善信【${userName}】来到 AI灵签 2.0</b>\n\n` +
@@ -579,7 +588,7 @@ class TelegramBotManager {
 
             await this.sendMessage(chatId, welcomeMsg, {
                 reply_markup: {
-                    inline_keyboard: this.buildFortuneSelectionKeyboard()
+                    inline_keyboard: this.buildFortuneSelectionKeyboard(user)
                 }
             });
             return;
@@ -610,7 +619,7 @@ class TelegramBotManager {
         }
 
         // 7. 指令：/admin (管理员后台)
-        if (text.startsWith('/admin')) {
+        if (text.startsWith('/admin') || text === '⚙️ 管理后台' || text === '👑 管理后台' || text === '管理后台') {
             await this.handleAdminCommand(chatId, user, text);
             return;
         }
@@ -748,7 +757,7 @@ class TelegramBotManager {
 
         await this.sendMessage(chatId, text, {
             reply_markup: {
-                inline_keyboard: this.buildFortuneSelectionKeyboard()
+                inline_keyboard: this.buildFortuneSelectionKeyboard(user)
             }
         });
     }

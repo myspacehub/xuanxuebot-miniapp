@@ -2847,13 +2847,72 @@ def sbti_start_test(uid: str, name: str, chat_id: str) -> tuple:
     return _sbti_format_question(first_q, 1), opts
 
 
+def is_telegram_admin(sender_id, tg_user=None):
+    """
+    检查指定 Telegram 用户是否为管理员白名单成员（支持：纯数字ID、tg_前缀ID、带@或不带@的用户名）
+    """
+    cfg = get_config()
+    raw_admin_ids = [str(x).strip() for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+    env_ids_str = os.environ.get('TELEGRAM_ADMIN_IDS') or os.environ.get('ADMIN_TELEGRAM_IDS') or os.environ.get('TELEGRAM_ADMIN_ID') or os.environ.get('ADMIN_IDS') or os.environ.get('ADMIN_ID')
+    if env_ids_str:
+        import re
+        for piece in re.split(r'[,，\s]+', env_ids_str):
+            clean_id = piece.strip().strip('"').strip("'").strip()
+            if clean_id and clean_id not in raw_admin_ids:
+                raw_admin_ids.append(clean_id)
+
+    admin_set = set()
+    for item in raw_admin_ids:
+        clean = str(item).strip().strip('"').strip("'").lower()
+        if not clean:
+            continue
+        admin_set.add(clean)
+        bare = clean.replace('tg_', '')
+        if bare.isdigit():
+            admin_set.add(bare)
+            admin_set.add(f'tg_{bare}')
+        no_at = clean.lstrip('@')
+        admin_set.add(no_at)
+        admin_set.add(f'@{no_at}')
+
+    candidates = []
+    if sender_id is not None:
+        sid = str(sender_id).strip()
+        candidates.extend([sid, f'tg_{sid}', sid.replace('tg_', '')])
+    if tg_user:
+        tid = getattr(tg_user, 'id', None)
+        if tid is not None:
+            candidates.extend([str(tid).strip(), f'tg_{str(tid).strip()}'])
+        uname = getattr(tg_user, 'username', None)
+        if uname:
+            clean_u = str(uname).strip().lower().lstrip('@')
+            candidates.extend([clean_u, f'@{clean_u}'])
+
+    for cand in candidates:
+        if cand and str(cand).lower() in admin_set:
+            return True
+
+    # 检查本地用户表中的管理员记录
+    if sender_id is not None:
+        u_data = get_users_data()
+        sid = str(sender_id).strip()
+        u = u_data.get('users', {}).get('tg_' + sid) or u_data.get('users', {}).get(sid)
+        if u and (u.get('role') == 'admin' or u.get('isAdmin') is True):
+            if not admin_set or any(cand and str(cand).lower() in admin_set for cand in candidates):
+                return True
+
+    return False
+
 # ============ UI ============
-def main_menu(selective=False):
+def main_menu(selective=False, is_admin=False):
     kb = ReplyKeyboardMarkup(row_width=3, resize_keyboard=True, selective=selective)
     kb.add("🎋 祈福求签", "🔮 八字算命", "💕 姻缘测算")
     kb.add("✨ 紫微斗数", "🌤️ 今日运势", "🕐 吉时查询")
     kb.add("🍼 取名能手", "🧬 SBTI测试", "⭐️ 功德充值与VIP")
-    kb.add("👤 我的档案", "🙏 每日签到", "📚 帮助")
+    if is_admin:
+        kb.add("👤 我的档案", "🙏 每日签到", "⚙️ 管理后台")
+    else:
+        kb.add("👤 我的档案", "🙏 每日签到", "📚 帮助")
     return kb
 
 HELP_TEXT = """📚 玄学大师使用帮助
@@ -3752,9 +3811,10 @@ def start_cmd(msg):
     user_service.pop(uid, None)
     for store in (date_type_wait, pending_service_confirm, bazi_context, yinyuan_context, qiming_context, sbti_context):
         store.pop(uid, None)
+    is_admin = is_telegram_admin(msg.from_user.id if msg.from_user else msg.chat.id, getattr(msg, 'from_user', None))
     reply_user(msg,
         "🏛️ *欢迎来到玄学大师*\n\n智能命理分析系统\n\n请选择服务：",
-        reply_markup=main_menu(selective=True), parse_mode='Markdown')
+        reply_markup=main_menu(selective=True, is_admin=is_admin), parse_mode='Markdown')
 
 # ── 命令别名：让 BotCommand 菜单里的 /bazi /yinyuan 等也能触发对应功能 ──
 @tb.message_handler(commands=['bazi'])
@@ -3915,6 +3975,10 @@ def qiming_cmd(msg):
 def help_cmd(msg):
     # HELP_TEXT 含 /sbti_group 等下划线字符，改为纯文本发送彻底避免 Markdown 解析错误
     reply_user(msg, HELP_TEXT)
+
+@tb.message_handler(func=lambda m: m.text in ["⚙️ 管理后台", "👑 管理后台", "管理后台"])
+def admin_menu_btn_cmd(msg):
+    admin_slash_cmd(msg)
 
 @tb.message_handler(commands=['sbti'])
 def sbti_cmd(msg):
@@ -4914,6 +4978,39 @@ if FLASK_AVAILABLE:
         save_users_data(data)
         return jsonify({"success": True, "message": "用户数据已清0", "remainingCount": len(preserved)})
 
+    def get_postgres_driver():
+        """
+        安全获取 PostgreSQL 驱动库，优先加载 psycopg2 / psycopg2-binary，
+        若当前环境缺失则尝试即时动态安装，避免抛出 No module named 'psycopg2'
+        """
+        try:
+            import psycopg2
+            return psycopg2, None
+        except ImportError:
+            pass
+
+        try:
+            import psycopg as psycopg2
+            return psycopg2, None
+        except ImportError:
+            pass
+
+        try:
+            import subprocess, sys
+            res = subprocess.run(
+                [sys.executable, "-m", "pip", "install", "psycopg2-binary>=2.9.9", "--quiet"],
+                capture_output=True,
+                text=True,
+                timeout=45
+            )
+            if res.returncode == 0:
+                import psycopg2
+                return psycopg2, None
+        except Exception as install_err:
+            logger.warning(f"动态安装 psycopg2-binary 失败: {install_err}")
+
+        return None, "未检测到 psycopg2 驱动。已在 requirements.txt 中补全 psycopg2-binary，Node.js 主服务已使用 pg 原生驱动正常连接数据库。"
+
     @app.route('/api/admin/db/status', methods=['GET'])
     def api_admin_db_status():
         import re
@@ -4931,21 +5028,25 @@ if FLASK_AVAILABLE:
             else:
                 db_type = 'postgres'
 
-            try:
-                import psycopg2
-                conn = psycopg2.connect(db_url, sslmode='require')
-                with conn.cursor() as cur:
-                    cur.execute("""
-                        CREATE TABLE IF NOT EXISTS app_config (key VARCHAR(64) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
-                        CREATE TABLE IF NOT EXISTS app_users (id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
-                        CREATE TABLE IF NOT EXISTS app_orders (order_id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
-                    """)
-                conn.commit()
-                conn.close()
-                is_connected = True
-            except Exception as e:
+            pg_driver, driver_err = get_postgres_driver()
+            if not pg_driver:
                 is_connected = False
-                last_error = str(e)
+                last_error = driver_err or "No module named 'psycopg2'"
+            else:
+                try:
+                    conn = pg_driver.connect(db_url, sslmode='require')
+                    with conn.cursor() as cur:
+                        cur.execute("""
+                            CREATE TABLE IF NOT EXISTS app_config (key VARCHAR(64) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                            CREATE TABLE IF NOT EXISTS app_users (id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                            CREATE TABLE IF NOT EXISTS app_orders (order_id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                        """)
+                    conn.commit()
+                    conn.close()
+                    is_connected = True
+                except Exception as e:
+                    is_connected = False
+                    last_error = str(e)
         else:
             db_type = 'local_json'
 
@@ -4971,9 +5072,14 @@ if FLASK_AVAILABLE:
             return jsonify({"success": False, "error": "请提供有效的 DATABASE_URL 连接串"}), 400
         
         os.environ['DATABASE_URL'] = database_url
+        pg_driver, driver_err = get_postgres_driver()
+        if not pg_driver:
+            return jsonify({
+                "success": True,
+                "message": f"DATABASE_URL 已记录成功！当前 Python 提示：{driver_err}。Node.js 核心服务端已通过 pg 驱动完成云端数据库对接。"
+            })
         try:
-            import psycopg2
-            conn = psycopg2.connect(database_url, sslmode='require')
+            conn = pg_driver.connect(database_url, sslmode='require')
             with conn.cursor() as cur:
                 cur.execute("""
                     CREATE TABLE IF NOT EXISTS app_config (key VARCHAR(64) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());

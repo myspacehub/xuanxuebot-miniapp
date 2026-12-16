@@ -258,20 +258,71 @@ function saveUsersData(data) {
 
 function isUserAdmin(user, tgUser = null) {
     const cfg = getConfig();
-    const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+    const rawAdminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
     const envAdminIdsStr = process.env.TELEGRAM_ADMIN_IDS || process.env.ADMIN_TELEGRAM_IDS || process.env.TELEGRAM_ADMIN_ID || process.env.ADMIN_IDS || process.env.ADMIN_ID;
     if (envAdminIdsStr) {
         envAdminIdsStr.split(/[,，\s]+/).map(s => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean).forEach(id => {
-            if (!adminIds.includes(id)) adminIds.push(id);
+            if (!rawAdminIds.includes(id)) rawAdminIds.push(id);
         });
     }
-    const userTgId = (tgUser?.id ? String(tgUser.id) : null) || (user?.tgId ? String(user.tgId) : null) || (user?.id && String(user.id).startsWith('tg_') ? String(user.id).replace('tg_', '') : null);
 
-    if (userTgId && adminIds.includes(userTgId)) {
-        return true;
+    // 构建标准管理员标识集合（支持：纯数字ID、tg_前缀ID、username带@、username不带@）
+    const adminSet = new Set();
+    rawAdminIds.forEach(item => {
+        const clean = String(item).trim().replace(/^["']|["']$/g, '');
+        if (!clean) return;
+        adminSet.add(clean.toLowerCase());
+        const bareDigits = clean.replace(/^tg_/, '');
+        if (/^\d+$/.test(bareDigits)) {
+            adminSet.add(bareDigits);
+            adminSet.add(`tg_${bareDigits}`);
+        }
+        const noAt = clean.replace(/^@/, '').toLowerCase();
+        adminSet.add(noAt);
+        adminSet.add(`@${noAt}`);
+    });
+
+    // 汇总当前用户的多维度身份特征
+    const userCandidates = [];
+    if (tgUser) {
+        if (tgUser.id !== undefined && tgUser.id !== null) {
+            const sid = String(tgUser.id).trim();
+            userCandidates.push(sid, `tg_${sid}`);
+        }
+        if (tgUser.username) {
+            const uname = String(tgUser.username).trim().toLowerCase().replace(/^@/, '');
+            userCandidates.push(uname, `@${uname}`);
+        }
     }
+    if (user) {
+        if (user.tgId !== undefined && user.tgId !== null) {
+            const sid = String(user.tgId).trim();
+            userCandidates.push(sid, `tg_${sid}`);
+        }
+        if (user.id) {
+            const uid = String(user.id).trim();
+            userCandidates.push(uid);
+            if (uid.startsWith('tg_')) {
+                userCandidates.push(uid.replace('tg_', ''));
+            } else if (/^\d+$/.test(uid)) {
+                userCandidates.push(`tg_${uid}`);
+            }
+        }
+        if (user.username) {
+            const uname = String(user.username).trim().toLowerCase().replace(/^@/, '');
+            userCandidates.push(uname, `@${uname}`);
+        }
+    }
+
+    // 只要有任何一项特征命中白名单即确认为系统管理员
+    for (const cand of userCandidates) {
+        if (cand && adminSet.has(String(cand).toLowerCase())) {
+            return true;
+        }
+    }
+
     // 严格安全策略：若配置了 Telegram 管理员白名单，非白名单用户绝不可判定为管理员
-    if (adminIds.length > 0) {
+    if (adminSet.size > 0) {
         return false;
     }
     if (user?.role === 'admin') return true;
@@ -319,6 +370,10 @@ function getOrCreateUser(userId, tgUser = null) {
         }
         if (tgUser) {
             let changed = false;
+            if (tgUser.id && user.tgId !== String(tgUser.id)) {
+                user.tgId = String(tgUser.id);
+                changed = true;
+            }
             if (tgUser.username && user.username !== tgUser.username) {
                 user.username = tgUser.username;
                 changed = true;
@@ -883,8 +938,8 @@ app.post('/api/admin/login', (req, res) => {
     }
 
     // 2. Telegram Mini App 免密白名单自动校验
-    if (tgUserId && adminIds.includes(String(tgUserId).trim())) {
-        const token = 'admin_tg_' + String(tgUserId).trim();
+    if (tgUserId && isUserAdmin({ id: tgUserId, tgId: tgUserId }, { id: tgUserId })) {
+        const token = 'admin_tg_' + String(tgUserId).trim().replace(/^tg_/, '');
         activeAdminTokens.add(token);
         return res.json({
             success: true,
@@ -965,7 +1020,7 @@ function verifyAdminAuth(req, res, next) {
     const reqTgId = req.headers['x-tg-user-id'] || (token && token.startsWith('admin_tg_') ? token.replace('admin_tg_', '') : null);
     if (reqTgId) {
         const tgIdStr = String(reqTgId).trim();
-        if (adminIds.includes(tgIdStr)) {
+        if (isUserAdmin({ id: tgIdStr, tgId: tgIdStr }, { id: tgIdStr })) {
             return next();
         }
         const uData = getUsersData();

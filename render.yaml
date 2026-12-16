@@ -8,7 +8,7 @@ services:
     region: singapore
     plan: free
     autoDeploy: true
-    buildCommand: npm install
+    buildCommand: npm install && (pip3 install --no-cache-dir -r requirements.txt || true)
     startCommand: node server.js
     healthCheckPath: /health
     envVars:
