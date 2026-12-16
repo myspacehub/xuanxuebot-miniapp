@@ -1273,7 +1273,7 @@
         function sanitizeHeaderValue(val) {
             if (!val) return '';
             const str = String(val).trim();
-            return encodeURIComponent(str).replace(/[^\x20-\x7E]/g, '');
+            return str.replace(/[^\x20-\x7E]/g, '');
         }
 
         function getAdminAuthHeaders(extraHeaders = {}) {

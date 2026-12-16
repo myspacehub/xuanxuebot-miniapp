@@ -4515,8 +4515,9 @@ if FLASK_AVAILABLE:
     @app.route('/api/user/<user_id>', methods=['GET', 'POST'])
     def api_user_profile(user_id):
         tg_user = None
-        if request.is_json and request.json:
-            tg_user = request.json.get('tgUser')
+        req_json = request.get_json(silent=True, force=True) or {}
+        if req_json.get('tgUser'):
+            tg_user = req_json.get('tgUser')
         elif request.args.get('tgUser'):
             try:
                 tg_user = json.loads(request.args.get('tgUser'))
@@ -4830,7 +4831,7 @@ if FLASK_AVAILABLE:
 
     @app.route('/api/admin/login', methods=['POST'])
     def api_admin_login():
-        data = request.json or {}
+        data = request.get_json(silent=True, force=True) or {}
         pwd = str(data.get('password') or '').strip().strip('"').strip("'").strip()
         tg_id = data.get('tgUserId')
         cfg = get_config()
@@ -4915,7 +4916,7 @@ if FLASK_AVAILABLE:
         is_auth, _ = verify_flask_admin_auth()
         if not is_auth:
             return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
-        payload = request.json or {}
+        payload = request.get_json(silent=True, force=True) or {}
         if 'newConfig' in payload:
             payload = payload['newConfig']
         cfg = get_config()
@@ -4933,7 +4934,7 @@ if FLASK_AVAILABLE:
         is_auth, _ = verify_flask_admin_auth()
         if not is_auth:
             return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
-        req_data = request.json or {}
+        req_data = request.get_json(silent=True, force=True) or {}
         user_id = req_data.get('userId') or req_data.get('targetUserId')
         updates = req_data.get('updates') or req_data.get('updateFields') or {}
         data = get_users_data()
@@ -4953,7 +4954,7 @@ if FLASK_AVAILABLE:
         is_auth, _ = verify_flask_admin_auth()
         if not is_auth:
             return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
-        req_data = request.json or {}
+        req_data = request.get_json(silent=True, force=True) or {}
         uid = target_user_id or req_data.get('userId') or req_data.get('targetUserId')
         if not uid:
             return jsonify({"success": False, "error": "缺少目标缘主ID"}), 400
@@ -5021,7 +5022,7 @@ if FLASK_AVAILABLE:
         is_auth, _ = verify_flask_admin_auth()
         if not is_auth:
             return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
-        uids = (request.json or {}).get('userIds', [])
+        uids = (request.get_json(silent=True, force=True) or {}).get('userIds', [])
         data = get_users_data()
         deleted = []
         for uid in uids:
@@ -5037,7 +5038,7 @@ if FLASK_AVAILABLE:
         is_auth, _ = verify_flask_admin_auth()
         if not is_auth:
             return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
-        confirm_text = (request.json or {}).get('confirmText', '')
+        confirm_text = (request.get_json(silent=True, force=True) or {}).get('confirmText', '')
         if confirm_text != 'CLEAR_USERS':
             return jsonify({"success": False, "error": "请在确认框中输入 CLEAR_USERS 确认清0"}), 400
         data = get_users_data()
@@ -5134,7 +5135,7 @@ if FLASK_AVAILABLE:
         is_auth, _ = verify_flask_admin_auth()
         if not is_auth:
             return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
-        data = request.json or {}
+        data = request.get_json(silent=True, force=True) or {}
         database_url = (data.get('databaseUrl') or '').strip()
         if not database_url:
             return jsonify({"success": False, "error": "请提供有效的 DATABASE_URL 连接串"}), 400

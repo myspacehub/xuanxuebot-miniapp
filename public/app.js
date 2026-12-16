@@ -322,11 +322,8 @@
         cleanHeaderValue(val) {
             if (!val) return '';
             const str = String(val).trim();
-            try {
-                return encodeURIComponent(str).replace(/[^\x20-\x7E]/g, '');
-            } catch (e) {
-                return str.replace(/[^\x20-\x7E]/g, '');
-            }
+            // 移除非 ASCII 字符（> 127）与不可见控制字符，严格保留标准 ASCII 字符（\x20-\x7E），杜绝 encodeURIComponent 破坏合法标点（如 application/json 变成 application%2Fjson 导致 415 错误）
+            return str.replace(/[^\x20-\x7E]/g, '');
         },
 
         // 管理员 API 鉴权头构建
@@ -358,15 +355,20 @@
         },
 
         async _safeFetchJson(url, options = {}) {
-            // 安全清洗所有的 HTTP headers，确保不包含非 ASCII 或非法控制字符
+            // 安全清洗所有的 HTTP headers，确保不包含非 ASCII 或非法控制字符，同时保证 Content-Type 始终为 application/json
             if (options.headers && typeof options.headers === 'object') {
                 const sanitized = {};
                 for (const [k, v] of Object.entries(options.headers)) {
                     if (v !== undefined && v !== null && v !== '') {
                         const safeKey = String(k).replace(/[^a-zA-Z0-9\-_]/g, '');
-                        const safeVal = this.cleanHeaderValue(v);
-                        if (safeKey && safeVal) {
-                            sanitized[safeKey] = safeVal;
+                        if (!safeKey) continue;
+                        if (safeKey.toLowerCase() === 'content-type') {
+                            sanitized['Content-Type'] = 'application/json';
+                        } else {
+                            const safeVal = this.cleanHeaderValue(v);
+                            if (safeVal) {
+                                sanitized[safeKey] = safeVal;
+                            }
                         }
                     }
                 }
