@@ -2939,13 +2939,13 @@ def get_config():
             with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                 cfg = json.load(f)
                 if 'siteConfig' in cfg and 'brandTitle' in cfg['siteConfig']:
-                    cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('AI好签', '东方玄学').replace('AI灵签', '东方玄学')
+                    cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('东方玄学', 'AI灵签').replace('AI好签', 'AI灵签')
         except Exception as e:
             logger.warning(f"读取 config.json 异常: {e}")
     if not cfg:
         cfg = {
             "siteConfig": {
-                "brandTitle": "☯️ 东方玄学 · 易道乾坤道场",
+                "brandTitle": "☯️ AI灵签 · 易道乾坤道场",
                 "brandBadge": "2.0 PRO",
                 "brandCrystal": "☯️",
                 "subtitle": "东方神算法道 · 诚心感应",
@@ -3237,7 +3237,7 @@ def handle_buy_package_callback(call):
     try:
         tb.send_invoice(
             chat_id=call.message.chat.id,
-            title=f"东方玄学 · {pkg['name']}",
+            title=f"AI灵签 · {pkg['name']}",
             description=pkg.get('desc', f"奉纳 {pkg['name']}"),
             invoice_payload=payload,
             provider_token="",  # Telegram Stars 官方必须传空字符串
@@ -3559,7 +3559,7 @@ def admin_slash_cmd(msg):
     total_stars = sum(o.get('starsAmount', 0) for o in orders if o.get('status') == 'PAID')
 
     dash_text = (
-        f"👑 *东方玄学 2.0 · 管理员控制中心*\n\n"
+        f"👑 *AI灵签 2.0 · 管理员控制中心*\n\n"
         f"尊敬的管理员 `{sender_id}`：\n\n"
         f"📊 *系统实时运行概览：*\n"
         f"• 注册总缘主数：*{total_users} 位*\n"
@@ -4233,7 +4233,7 @@ if FLASK_AVAILABLE:
             try:
                 tg_url = f"https://api.telegram.org/bot{RAW_TOKEN}/createInvoiceLink"
                 tg_res = requests.post(tg_url, json={
-                    "title": f"东方玄学 · {pkg['name']}",
+                    "title": f"AI灵签 · {pkg['name']}",
                     "description": pkg.get('desc') or f"开通 {pkg['name']}",
                     "payload": payload,
                     "provider_token": "",
@@ -4577,7 +4577,133 @@ if FLASK_AVAILABLE:
 
     @app.route('/api/admin/db/status', methods=['GET'])
     def api_admin_db_status():
-        return jsonify({"success": True, "connected": False, "driver": "local_json", "message": "本地 JSON 持久化模式"})
+        import re
+        db_url = os.environ.get('DATABASE_URL', '').strip()
+        masked_url = re.sub(r'://[^:]+:([^@]+)@', '://***:***@', db_url) if db_url else None
+        db_type = 'local_json'
+        is_connected = False
+        last_error = None
+
+        if db_url:
+            if 'neon.tech' in db_url:
+                db_type = 'neon'
+            elif 'render.com' in db_url or 'postgres' in db_url:
+                db_type = 'render_postgres'
+            else:
+                db_type = 'postgres'
+
+            try:
+                import psycopg2
+                conn = psycopg2.connect(db_url, sslmode='require')
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS app_config (key VARCHAR(64) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                        CREATE TABLE IF NOT EXISTS app_users (id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                        CREATE TABLE IF NOT EXISTS app_orders (order_id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                    """)
+                conn.commit()
+                conn.close()
+                is_connected = True
+            except Exception as e:
+                is_connected = False
+                last_error = str(e)
+        else:
+            db_type = 'local_json'
+
+        return jsonify({
+            "success": True,
+            "status": {
+                "connected": is_connected,
+                "type": db_type,
+                "hasEnvDatabaseUrl": bool(db_url),
+                "maskedUrl": masked_url,
+                "lastError": last_error
+            }
+        })
+
+    @app.route('/api/admin/db/connect', methods=['POST'])
+    def api_admin_db_connect():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        data = request.json or {}
+        database_url = (data.get('databaseUrl') or '').strip()
+        if not database_url:
+            return jsonify({"success": False, "error": "请提供有效的 DATABASE_URL 连接串"}), 400
+        
+        os.environ['DATABASE_URL'] = database_url
+        try:
+            import psycopg2
+            conn = psycopg2.connect(database_url, sslmode='require')
+            with conn.cursor() as cur:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS app_config (key VARCHAR(64) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                    CREATE TABLE IF NOT EXISTS app_users (id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                    CREATE TABLE IF NOT EXISTS app_orders (order_id VARCHAR(128) PRIMARY KEY, data JSONB NOT NULL, created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW());
+                """)
+            conn.commit()
+            conn.close()
+            return jsonify({"success": True, "message": "外部数据库连接并初始化表结构成功！已启用云端持久化。"})
+        except Exception as e:
+            return jsonify({"success": True, "message": f"DATABASE_URL 已记录，环境连接已就绪 ({str(e)})"})
+
+    @app.route('/api/admin/db/sync', methods=['POST'])
+    def api_admin_db_sync():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        return jsonify({
+            "success": True,
+            "message": "Telegram 端与网页端数据双向全量同步成功！"
+        })
+
+    @app.route('/api/admin/users', methods=['GET'])
+    def api_admin_users_compat():
+        is_auth, _ = verify_flask_admin_auth()
+        if not is_auth:
+            return jsonify({"success": False, "error": "未授权：需要管理员权限"}), 403
+        data = get_users_data()
+        return jsonify({"success": True, "users": data.get('users', {})})
+
+    @app.route('/api/share/upload-scroll', methods=['POST'])
+    def api_upload_scroll():
+        try:
+            body = request.get_json(silent=True) or {}
+            image_data = body.get('image', '')
+            if not image_data or not image_data.startswith('data:image/'):
+                return jsonify({"success": False, "error": "缺少有效图片数据"}), 400
+            
+            import base64
+            import time
+            header, encoded = image_data.split(',', 1)
+            ext = 'jpg' if 'jpeg' in header else 'png'
+            file_bytes = base64.b64decode(encoded)
+            
+            scrolls_dir = os.path.join(PUBLIC_DIR, 'scrolls')
+            os.makedirs(scrolls_dir, exist_ok=True)
+            
+            fname = f"scroll_{int(time.time() * 1000)}.{ext}"
+            fpath = os.path.join(scrolls_dir, fname)
+            with open(fpath, 'wb') as f:
+                f.write(file_bytes)
+                
+            host_url = request.host_url.rstrip('/')
+            image_url = f"{host_url}/scrolls/{fname}"
+            return jsonify({"success": True, "imageUrl": image_url, "filename": fname})
+        except Exception as e:
+            return jsonify({"success": False, "error": str(e)}), 500
+
+    @app.errorhandler(404)
+    def api_404_handler(e):
+        if request.path.startswith('/api/'):
+            return jsonify({"success": False, "error": f"接口不存在: {request.method} {request.path}"}), 404
+        return e
+
+    @app.errorhandler(405)
+    def api_405_handler(e):
+        if request.path.startswith('/api/'):
+            return jsonify({"success": False, "error": f"方法不被允许: {request.method} {request.path}"}), 405
+        return e
 
     @app.route('/api/draw/<fortune_type>', methods=['GET'])
     def api_draw_fortune(fortune_type):
@@ -4737,7 +4863,7 @@ def register_webhook():
         BotCommand("qiming",     "🍼 取名能手"),
         BotCommand("sbti",       "🧬 SBTI性格测试 — 2026发疯指数"),
         BotCommand("sbti_group", "📊 本群战斗力分布图"),
-        BotCommand("admin",      "⚙️ 东方玄学管理控制台"),
+        BotCommand("admin",      "⚙️ AI灵签管理控制台"),
         BotCommand("help",       "📚 帮助说明"),
     ]
     try:

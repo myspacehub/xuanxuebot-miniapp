@@ -1341,7 +1341,7 @@
                 const dataUrl = canvas.toDataURL('image/png');
                 const titleStr = fortune.title || '灵签';
                 const shareDeity = AppState.currentFortuneTypeName || AppState.currentFortuneType?.name || fortune.type || '神明殿堂';
-                const shareText = `🎋【东方玄学 2.0 · 古法灵签】\n我在【${shareDeity}】求得：【${titleStr}】(${fortune.level || '吉'})\n\n📜 签诗：\n${fortune.poem || ''}\n\n心怀善念，所愿皆安！✨`;
+                const shareText = `🎋【AI灵签 2.0 · 古法灵签】\n我在【${shareDeity}】求得：【${titleStr}】(${fortune.level || '吉'})\n\n📜 签诗：\n${fortune.poem || ''}\n\n心怀善念，所愿皆安！✨`;
 
                 this.showShareModal(dataUrl, shareText, titleStr);
 
@@ -1354,6 +1354,233 @@
                     await navigator.clipboard.writeText(text).catch(() => {});
                 }
                 this.showToast('签诗文字已复制，可直接发送好友');
+            }
+        },
+
+        // 核心：全途径分享选择器，让用户自由选择把截图分享给好友的各种途径，绝不静默下载照片
+        showShareChooser({ title = 'AI灵签', text = '', imgDataUrl = '', fileName = '', onSaveAlbum = null }) {
+            let chooser = document.getElementById('share-chooser-modal');
+            if (!chooser) {
+                chooser = document.createElement('div');
+                chooser.id = 'share-chooser-modal';
+                chooser.className = 'custom-modal-overlay';
+                chooser.style.zIndex = '10050';
+                document.body.appendChild(chooser);
+            }
+
+            chooser.innerHTML = `
+                <div class="custom-modal-dialog" style="max-width: 380px; padding: 20px 18px; border-radius: 20px; background: linear-gradient(160deg, #181528, #0F0D1A); border: 1.5px solid rgba(245, 158, 11, 0.4); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85); animation: modalPop 0.25s cubic-bezier(0.16, 1, 0.3, 1);">
+                    <div class="custom-modal-header" style="margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center;">
+                        <h3 style="font-size: 16px; font-weight: 800; color: #FDE68A; display: flex; align-items: center; gap: 8px; margin: 0;">
+                            <span>📤</span> 分享给好友
+                        </h3>
+                        <button class="modal-close-btn" id="share-chooser-close-btn" style="background: none; border: none; font-size: 20px; color: #94A3B8; cursor: pointer; padding: 4px 6px; line-height: 1;">✕</button>
+                    </div>
+                    <p style="font-size: 12px; color: #CBD5E1; margin: 0 0 14px 0; line-height: 1.4; text-align: left;">
+                        请选择您要把截图分享给好友的途径：
+                    </p>
+                    <div class="share-channels-list" style="display: flex; flex-direction: column; gap: 10px;">
+                        <!-- 途径 1：Telegram 选人发送 -->
+                        <button class="share-channel-btn" id="channel-tg-share-btn" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: rgba(37, 99, 235, 0.2); border: 1.5px solid #3B82F6; border-radius: 12px; color: #FFFFFF; cursor: pointer; text-align: left; transition: all 0.2s ease;">
+                            <span style="font-size: 24px; flex-shrink: 0;">✈️</span>
+                            <div style="flex: 1;">
+                                <div style="font-size: 14px; font-weight: 700; color: #93C5FD;">Telegram 选人发送</div>
+                                <div style="font-size: 11px; color: #BFDBFE; opacity: 0.85; margin-top: 2px;">调起好友与群聊列表，一键发送</div>
+                            </div>
+                            <span style="font-size: 14px; color: #93C5FD;">➔</span>
+                        </button>
+
+                        <!-- 途径 2：系统全途径分享 -->
+                        <button class="share-channel-btn" id="channel-sys-share-btn" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: rgba(5, 150, 105, 0.2); border: 1.5px solid #10B981; border-radius: 12px; color: #FFFFFF; cursor: pointer; text-align: left; transition: all 0.2s ease;">
+                            <span style="font-size: 24px; flex-shrink: 0;">🌐</span>
+                            <div style="flex: 1;">
+                                <div style="font-size: 14px; font-weight: 700; color: #6EE7B7;">系统全途径分享</div>
+                                <div style="font-size: 11px; color: #A7F3D0; opacity: 0.85; margin-top: 2px;">支持隔空投送、微信及更多社交应用</div>
+                            </div>
+                            <span style="font-size: 14px; color: #6EE7B7;">➔</span>
+                        </button>
+
+                        <!-- 途径 3：复制海报与文案 -->
+                        <button class="share-channel-btn" id="channel-copy-btn" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: rgba(147, 51, 234, 0.2); border: 1.5px solid #A855F7; border-radius: 12px; color: #FFFFFF; cursor: pointer; text-align: left; transition: all 0.2s ease;">
+                            <span style="font-size: 24px; flex-shrink: 0;">📋</span>
+                            <div style="flex: 1;">
+                                <div style="font-size: 14px; font-weight: 700; color: #D8B4FE;">复制海报与文案</div>
+                                <div style="font-size: 11px; color: #E9D5FF; opacity: 0.85; margin-top: 2px;">复制至系统剪贴板，在聊天框直接粘贴</div>
+                            </div>
+                            <span style="font-size: 14px; color: #D8B4FE;">➔</span>
+                        </button>
+
+                        ${onSaveAlbum ? `
+                        <!-- 途径 4：保存海报到相册 (仅供需要时选用) -->
+                        <button class="share-channel-btn" id="channel-save-album-btn" style="display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: rgba(217, 119, 6, 0.2); border: 1.5px solid #F59E0B; border-radius: 12px; color: #FFFFFF; cursor: pointer; text-align: left; transition: all 0.2s ease;">
+                            <span style="font-size: 24px; flex-shrink: 0;">💾</span>
+                            <div style="flex: 1;">
+                                <div style="font-size: 14px; font-weight: 700; color: #FCD34D;">保存海报至相册</div>
+                                <div style="font-size: 11px; color: #FDE68A; opacity: 0.85; margin-top: 2px;">将高清图片保存到手机本地相册或下载目录</div>
+                            </div>
+                            <span style="font-size: 14px; color: #FCD34D;">➔</span>
+                        </button>
+                        ` : ''}
+                    </div>
+
+                    <div style="margin-top: 14px; text-align: center;">
+                        <button id="share-chooser-cancel-btn" style="background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 10px; color: #CBD5E1; padding: 8px 24px; font-size: 13px; cursor: pointer; font-weight: 600;">
+                            取消
+                        </button>
+                    </div>
+                </div>
+            `;
+
+            chooser.classList.remove('hidden');
+
+            const closeChooser = () => chooser.classList.add('hidden');
+            chooser.querySelector('#share-chooser-close-btn').onclick = closeChooser;
+            chooser.querySelector('#share-chooser-cancel-btn').onclick = closeChooser;
+            chooser.onclick = (e) => {
+                if (e.target === chooser) closeChooser();
+            };
+
+            // 途径 1：Telegram 选人发送
+            chooser.querySelector('#channel-tg-share-btn').onclick = async () => {
+                const tg = window.Telegram?.WebApp;
+                if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+                this.showToast('正在调起 Telegram 选人发送...', 2000);
+
+                let uploadedUrl = '';
+                if (imgDataUrl && imgDataUrl.startsWith('data:image/')) {
+                    try {
+                        const upRes = await fetch(API_BASE + "/api/share/upload-scroll", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ image: imgDataUrl, title: title || 'AI灵签' })
+                        });
+                        const upData = await upRes.json();
+                        if (upData && upData.success && upData.imageUrl) {
+                            uploadedUrl = upData.imageUrl;
+                        }
+                    } catch (e) {
+                        console.warn('上传分享图片临时链失败，使用默认链接兜底:', e);
+                    }
+                }
+
+                const shareUrl = uploadedUrl || window.location.href;
+                const tgUrl = `https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent(text || '')}`;
+
+                if (tg && typeof tg.openTelegramLink === 'function') {
+                    tg.openTelegramLink(tgUrl);
+                } else {
+                    window.open(tgUrl, '_blank');
+                }
+                closeChooser();
+            };
+
+            // 途径 2：系统全途径分享
+            chooser.querySelector('#channel-sys-share-btn').onclick = async () => {
+                const tg = window.Telegram?.WebApp;
+                if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+
+                try {
+                    let blob = null;
+                    try {
+                        const parts = imgDataUrl.split(',');
+                        const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+                        const bstr = atob(parts[1]);
+                        let n = bstr.length;
+                        const u8arr = new Uint8Array(n);
+                        while (n--) u8arr[n] = bstr.charCodeAt(n);
+                        blob = new Blob([u8arr], { type: mime });
+                    } catch (e) {
+                        const res = await fetch(imgDataUrl);
+                        blob = await res.blob();
+                    }
+
+                    const shareFileName = fileName || `AI灵签_${Date.now()}.png`;
+                    const file = new File([blob], shareFileName, { type: 'image/png' });
+
+                    if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                        closeChooser();
+                        await navigator.share({
+                            title: title || 'AI灵签',
+                            text: text || '',
+                            files: [file]
+                        });
+                        this.showToast('✅ 系统分享已调起！');
+                        return;
+                    } else if (navigator.share) {
+                        closeChooser();
+                        await navigator.share({
+                            title: title || 'AI灵签',
+                            text: text || '',
+                            url: window.location.href
+                        });
+                        this.showToast('✅ 系统分享已调起！');
+                        return;
+                    }
+                } catch (err) {
+                    if (err.name === 'AbortError') return;
+                    console.warn('系统原生分享唤起失败，尝试剪贴板降级:', err);
+                }
+
+                // 降级：写入剪贴板
+                if (navigator.clipboard) {
+                    await navigator.clipboard.writeText(text || '').catch(() => {});
+                    this.showToast('✅ 分享文案已复制到剪贴板，可前往微信/好友聊天粘贴发送！', 3000);
+                    closeChooser();
+                }
+            };
+
+            // 途径 3：复制海报与文案
+            chooser.querySelector('#channel-copy-btn').onclick = async () => {
+                const tg = window.Telegram?.WebApp;
+                if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
+
+                let copiedImage = false;
+                try {
+                    let blob = null;
+                    try {
+                        const parts = imgDataUrl.split(',');
+                        const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+                        const bstr = atob(parts[1]);
+                        let n = bstr.length;
+                        const u8arr = new Uint8Array(n);
+                        while (n--) u8arr[n] = bstr.charCodeAt(n);
+                        blob = new Blob([u8arr], { type: mime });
+                    } catch (e) {
+                        const res = await fetch(imgDataUrl);
+                        blob = await res.blob();
+                    }
+
+                    if (blob && navigator.clipboard && window.ClipboardItem) {
+                        await navigator.clipboard.write([
+                            new ClipboardItem({ 'image/png': blob })
+                        ]);
+                        copiedImage = true;
+                    }
+                } catch (e) {
+                    console.warn('复制图片至剪贴板降级:', e);
+                }
+
+                if (navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(text || '').catch(() => {});
+                }
+
+                if (copiedImage) {
+                    this.showToast('✅ 海报与文案已复制到剪贴板！可在聊天框直接 ⌘+V 粘贴发送给好友');
+                } else {
+                    this.showToast('✅ 分享文案已复制到剪贴板！可在任意聊天输入框粘贴');
+                }
+                closeChooser();
+            };
+
+            // 途径 4：保存海报到相册
+            if (onSaveAlbum) {
+                const saveBtn = chooser.querySelector('#channel-save-album-btn');
+                if (saveBtn) {
+                    saveBtn.onclick = () => {
+                        closeChooser();
+                        onSaveAlbum();
+                    };
+                }
             }
         },
 
@@ -1392,7 +1619,7 @@
                             <div class="action-sheet-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                 <button class="action-sheet-btn" id="sheet-sys-share-btn">
                                     <span style="font-size: 20px;">📤</span>
-                                    <span>系统全途径分享</span>
+                                    <span>分享给好友</span>
                                 </button>
                                 <button class="action-sheet-btn" id="sheet-save-album-btn">
                                     <span style="font-size: 20px;">💾</span>
@@ -1404,7 +1631,7 @@
                         <!-- 核心分享与相册保存按钮组（双列对称高清布局） -->
                         <div class="share-modal-btn-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;">
                             <button class="action-btn modal-share-action-btn" id="modal-sys-share-btn" style="font-size: 14px; font-weight: 800; padding: 13px 8px; background: #059669; color: #FFFFFF; border: 2px solid #34D399; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.45); border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px;">
-                                <span>📤</span> 全途径分享图片
+                                <span>📤</span> 分享给好友
                             </button>
                             <button class="action-btn modal-share-action-btn" id="modal-download-btn" style="font-size: 14px; font-weight: 800; padding: 13px 8px; background: #D97706; color: #FFFFFF; border: 2px solid #FCD34D; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45); border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px;">
                                 <span>💾</span> 保存画卷原图
@@ -1422,66 +1649,17 @@
                 if (e.target === modal) closeModal();
             };
 
-            // 1. 系统全途径分享（完美兼容 Mac Telegram 桌面端与手机端，避免触发 Mac 沙盒权限弹窗）
-            const handleSysShare = async () => {
+            // 1. 分享给好友（调起全途径分享选择器，让用户自由选择途径，绝不静默下载照片）
+            const handleSysShare = () => {
                 const tg = window.Telegram?.WebApp;
                 if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred("medium");
 
-                try {
-                    const res = await fetch(imgDataUrl);
-                    const blob = await res.blob();
-                    const file = new File([blob], "福缘画卷_" + titleStr + ".png", { type: "image/png" });
-
-                    const isMacOrDesktop = (
-                        tg?.platform === 'macos' ||
-                        tg?.platform === 'tdesktop' ||
-                        /Macintosh|Mac OS X/i.test(navigator.userAgent)
-                    );
-
-                    // 在 macOS Telegram 桌面端环境中，navigator.share({ files }) 会触发 Mac 沙盒容器权限弹窗错误
-                    // 针对桌面端优先写入系统剪贴板（支持直接 ⌘+V 粘贴图片发送），并同步触发下载保存原图
-                    if (isMacOrDesktop) {
-                        let copied = false;
-                        if (navigator.clipboard && window.ClipboardItem) {
-                            try {
-                                await navigator.clipboard.write([
-                                    new ClipboardItem({ 'image/png': blob })
-                                ]);
-                                copied = true;
-                            } catch (clipErr) {
-                                console.warn("桌面端写入图片剪贴板降级:", clipErr);
-                            }
-                        }
-
-                        if (copied) {
-                            this.showToast("✅ 画卷已复制到剪贴板，可在聊天框按 ⌘+V 粘贴发送！");
-                            handleSaveImg();
-                            return;
-                        }
-                    }
-
-                    // 移动端或通用环境：尝试系统级文件分享
-                    if (!isMacOrDesktop && navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
-                        await navigator.share({
-                            title: "福缘画卷 · " + titleStr,
-                            files: [file]
-                        });
-                        this.showToast("✅ 画卷截图已成功调起系统分享！");
-                        return;
-                    }
-                } catch (e) {
-                    if (e.name === "AbortError") return;
-                    console.warn("系统直接分享图片文件失败，尝试降级处理:", e);
-                }
-
-                // 降级：复制签文并自动保存原图
-                if (navigator.clipboard?.writeText) {
-                    await navigator.clipboard.writeText(shareText).catch(() => {});
-                    this.showToast('✅ 签诗文案已复制，正为您保存画卷原图...');
-                } else {
-                    this.showToast('正为您保存画卷原图，可直接在聊天中转发');
-                }
-                handleSaveImg();
+                this.showShareChooser({
+                    title: "福缘画卷 · " + titleStr,
+                    text: shareText,
+                    imgDataUrl: imgDataUrl,
+                    fileName: "福缘画卷_" + titleStr + ".png"
+                });
             };
 
             // 2. 保存画卷原图至手机相册 / 系统相册
@@ -2192,7 +2370,7 @@
                 if (el && val !== undefined) el.value = val;
             };
 
-            setVal('cfg-brand-title', (s.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学'));
+            setVal('cfg-brand-title', (s.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签'));
             setVal('cfg-subtitle', s.subtitle);
             setVal('cfg-btn-draw', t.drawBtn);
             setVal('cfg-btn-bwei', t.bweiBtn);
@@ -2387,10 +2565,10 @@
             const s = config.siteConfig || {};
             const t = config.uiTexts || {};
 
-            // 1. 品牌主副标题同步（强制保障 东方玄学 纯正品牌名）
-            let brandTitle = (s.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
-            if (brandTitle.includes('东方玄学')) {
-                brandTitle = '东方玄学';
+            // 1. 品牌主副标题同步（保障 AI灵签 纯正品牌名）
+            let brandTitle = (s.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签');
+            if (brandTitle.includes('AI灵签')) {
+                brandTitle = 'AI灵签';
             }
             document.querySelectorAll('.brand-title').forEach(el => el.textContent = brandTitle);
             document.title = `${brandTitle} 2.0 · 易道乾坤`;
@@ -2399,7 +2577,7 @@
                 document.querySelectorAll('.brand-crystal').forEach(el => el.textContent = crystal);
             }
             if (s.brandBadge) {
-                document.querySelectorAll('.brand-badge').forEach(el => el.textContent = s.brandBadge.replace(/AI好签|AI灵签/g, '东方玄学'));
+                document.querySelectorAll('.brand-badge').forEach(el => el.textContent = s.brandBadge.replace(/东方玄学|AI好签/g, 'AI灵签'));
             }
             if (s.subtitle) {
                 document.querySelectorAll('.brand-subtitle').forEach(el => el.textContent = s.subtitle);
@@ -3358,7 +3536,7 @@
             UI.showToast('海报生成模块准备中...', 2000);
             return;
         }
-        UI.showToast('🖼️ 正在绘制你的专属画像海报...', 2500);
+        UI.showToast('🖼️ 正在绘制你的专属画像海报...', 2000);
         try {
             const canvas = await html2canvas(card, {
                 scale: 2,
@@ -3366,13 +3544,27 @@
                 useCORS: true
             });
             const dataUrl = canvas.toDataURL('image/png');
-            const link = document.createElement('a');
-            link.download = `SBTI_疯狂指数画像_${Date.now()}.png`;
-            link.href = dataUrl;
-            link.click();
-            UI.showToast('✅ 专属画像已生成保存！', 2500);
+            const totalScoreText = document.getElementById('sbti-total-score')?.textContent || '';
+            const personalityTitle = document.getElementById('sbti-personality-title')?.textContent || 'SBTI 2026 精神特质';
+            const shareText = `🧬【SBTI 2026 · 疯狂指数个性测试】\n缘主：${SBTIState.userName || '求问缘主'}\n🏷️ 特质：${personalityTitle}\n${totalScoreText}\n速来测测你的发疯浓度与躺平指数！✨`;
+
+            UI.showShareChooser({
+                title: 'SBTI 疯狂指数画像 · ' + personalityTitle,
+                text: shareText,
+                imgDataUrl: dataUrl,
+                fileName: `SBTI_疯狂指数画像_${Date.now()}.png`,
+                onSaveAlbum: () => {
+                    const a = document.createElement('a');
+                    a.download = `SBTI_疯狂指数画像_${Date.now()}.png`;
+                    a.href = dataUrl;
+                    document.body.appendChild(a);
+                    a.click();
+                    setTimeout(() => document.body.removeChild(a), 2000);
+                    UI.showToast('💾 专属画像已保存至本地相册 / 下载目录！');
+                }
+            });
         } catch(err) {
-            UI.showToast('保存海报失败: ' + err.message, 2500);
+            UI.showToast('生成海报失败: ' + err.message, 2500);
         }
     }
 

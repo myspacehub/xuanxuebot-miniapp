@@ -8,7 +8,7 @@
     ]
   },
   "siteConfig": {
-    "brandTitle": "东方玄学",
+    "brandTitle": "AI灵签",
     "brandBadge": "2.0",
     "brandCrystal": "☯️",
     "subtitle": "AI 智能解签 · 乾坤运转 · 诚心感应",
@@ -293,7 +293,7 @@
       "stars": 50,
       "points": 500,
       "name": "终身尊享缘主",
-      "desc": "永久解锁全部专属签种、赠500功德积分、每日 20 次免费求签与特权标识",
+      "desc": "永久解锁专属签种，每日 20 次求签与尊享特权",
       "isPro": true
     }
   ]

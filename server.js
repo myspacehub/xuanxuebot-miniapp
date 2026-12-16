@@ -155,10 +155,10 @@ function getConfig() {
         cfg.adminConfig.adminTelegramIds = Array.from(new Set([...(cfg.adminConfig.adminTelegramIds || []).map(String), ...envIds]));
     }
     if (cfg.siteConfig) {
-        cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
+        cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签');
         cfg.siteConfig.brandCrystal = '☯️';
         if (cfg.siteConfig.brandBadge) {
-            cfg.siteConfig.brandBadge = cfg.siteConfig.brandBadge.replace(/AI好签|AI灵签/g, '东方玄学');
+            cfg.siteConfig.brandBadge = cfg.siteConfig.brandBadge.replace(/东方玄学|AI好签/g, 'AI灵签');
         }
     }
     cfg.fortuneTypeSettings = normalizeFortuneSettings(cfg.fortuneTypeSettings);
@@ -167,7 +167,7 @@ function getConfig() {
 
 function saveConfig(cfg) {
     if (cfg && cfg.siteConfig && cfg.siteConfig.brandTitle) {
-        cfg.siteConfig.brandTitle = cfg.siteConfig.brandTitle.replace(/AI好签|AI灵签/g, '东方玄学');
+        cfg.siteConfig.brandTitle = cfg.siteConfig.brandTitle.replace(/东方玄学|AI好签/g, 'AI灵签');
     }
     cachedConfig = cfg;
     db.saveConfigToDb(cfg);
@@ -471,7 +471,7 @@ function normalizeFortuneSettings(existing = {}, incoming = null) {
 app.get('/api/config', (req, res) => {
     const config = getConfig();
     const siteConfig = Object.assign({}, config.siteConfig || {});
-    siteConfig.brandTitle = (siteConfig.brandTitle || '东方玄学').replace(/AI好签|AI灵签/g, '东方玄学');
+    siteConfig.brandTitle = (siteConfig.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签');
     res.json({
         success: true,
         siteConfig: siteConfig,
@@ -636,7 +636,7 @@ app.post('/api/stars/create-invoice', async (req, res) => {
     if (global.botInstance && currentBotToken && currentBotToken !== 'your_telegram_bot_token_here') {
         global.botInstance.token = currentBotToken;
             const invoiceLink = await global.botInstance.createInvoiceLink(
-                `东方玄学 · ${pkg.name}`,
+                `AI灵签 · ${pkg.name}`,
                 pkg.description || `开通 ${pkg.name}`,
                 payload,
                 pkg.stars
@@ -1759,7 +1759,7 @@ try {
 }
 
 app.listen(PORT, '0.0.0.0', async () => {
-    console.log(`☯️ 东方玄学 Mini App 运行中: http://localhost:${PORT}`);
+    console.log(`☯️ AI灵签 Mini App 运行中: http://localhost:${PORT}`);
     console.log(`👑 管理员主页 (Web Admin Portal): http://localhost:${PORT}/admin`);
     console.log(`🚀 服务就绪 (端口: ${PORT})`);
 
