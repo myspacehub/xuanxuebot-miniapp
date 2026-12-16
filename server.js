@@ -589,7 +589,7 @@ function normalizeFortuneSettings(existing = {}, incoming = null) {
 app.get('/api/config', (req, res) => {
     const config = getConfig();
     const siteConfig = Object.assign({}, config.siteConfig || {});
-    siteConfig.brandTitle = (siteConfig.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签');
+    siteConfig.brandTitle = (siteConfig.brandTitle || '东方灵签').replace(/东方玄学|AI好签|AI灵签/g, '东方灵签');
     res.json({
         success: true,
         siteConfig: siteConfig,
@@ -1067,7 +1067,7 @@ app.get('/api/admin/data', verifyAdminAuth, (req, res) => {
     });
 });
 
-app.post('/api/admin/user/update', verifyAdminAuth, (req, res) => {
+app.post('/api/admin/user/update', verifyAdminAuth, async (req, res) => {
     let userId = req.body?.userId || req.body?.targetUserId;
     if (userId) userId = String(userId).trim();
     const updates = req.body?.updates || req.body?.updateFields || {};
@@ -1116,6 +1116,11 @@ app.post('/api/admin/user/update', verifyAdminAuth, (req, res) => {
     }
 
     saveUsersData(data);
+    try {
+        await db.saveUserToDb(foundKey, user);
+    } catch (dbErr) {
+        console.warn('[Admin] 同步单用户到云端数据库提示:', dbErr.message);
+    }
     res.json({ success: true, user });
 });
 
@@ -1333,7 +1338,7 @@ app.post('/api/admin/users/reset', verifyAdminAuth, async (req, res) => {
     });
 });
 
-app.post('/api/admin/config/update', verifyAdminAuth, (req, res) => {
+app.post('/api/admin/config/update', verifyAdminAuth, async (req, res) => {
     try {
         // 兼容 { siteConfig, ... } 以及 { newConfig: { siteConfig, ... } }
         const payload = req.body?.newConfig || req.body || {};
@@ -1347,12 +1352,13 @@ app.post('/api/admin/config/update', verifyAdminAuth, (req, res) => {
         if (adminConfig) currentConfig.adminConfig = { ...currentConfig.adminConfig, ...adminConfig };
         if (paidServices) currentConfig.paidServices = { ...currentConfig.paidServices, ...paidServices };
 
-        const ok = saveConfig(currentConfig);
-        if (ok) {
-            res.json({ success: true, config: currentConfig });
-        } else {
-            res.status(500).json({ success: false, error: '保存配置异常' });
+        saveConfig(currentConfig);
+        try {
+            await db.saveConfigToDb(currentConfig);
+        } catch (dbErr) {
+            console.warn('[Admin] 同步配置到云端数据库提示:', dbErr.message);
         }
+        res.json({ success: true, config: currentConfig });
     } catch (err) {
         console.error('[Admin] 更新配置异常:', err);
         res.status(500).json({ success: false, error: err.message || '更新配置异常' });

@@ -60,14 +60,19 @@ function safeReadJson(filePath, fallback = {}) {
  * 初始化数据库连接与表结构
  */
 async function initDatabase(customUrl = null) {
-    const connUrl = customUrl || process.env.DATABASE_URL || '';
-    if (!connUrl || !pg) {
+    let rawUrl = (customUrl || process.env.DATABASE_URL || '').trim();
+    // 移除可能误带的外层单双引号或换行符
+    rawUrl = rawUrl.replace(/^["']|["']$/g, '').trim();
+
+    if (!rawUrl || !pg) {
         dbConnected = false;
         dbType = 'local_json';
         currentDbUrl = null;
         console.log('[DB] 未检测到有效 DATABASE_URL，当前使用本地文件持久化模式 (data/*.json)');
         return { connected: false, type: 'local_json' };
     }
+
+    const connUrl = rawUrl;
 
     try {
         if (connUrl.includes('neon.tech')) {
@@ -94,6 +99,11 @@ async function initDatabase(customUrl = null) {
             max: 10,
             idleTimeoutMillis: 30000,
             connectionTimeoutMillis: 10000
+        });
+
+        // 监听 Pool 全局异常，防止 Neon Serverless 睡眠唤醒导致的未捕获错误
+        pool.on('error', (err) => {
+            console.warn('[DB Pool] 空闲连接池后台捕获异常 (已安全维护):', err.message);
         });
 
         // 验证连接
@@ -130,12 +140,12 @@ async function initDatabase(customUrl = null) {
                     console.log('[DB] 初始配置已成功同步迁移至外部数据库');
                 }
             } else {
-                // 品牌名自动无损迁移：将数据库中所有「东方玄学」/「AI好签」平滑变更为「AI灵签」
+                // 品牌名自动无损迁移：将数据库中所有「东方玄学」/「AI好签」/「AI灵签」统一平滑规范为「东方灵签」
                 try {
                     await client.query(`
                         UPDATE app_config 
-                        SET data = regexp_replace(regexp_replace(data::text, '东方玄学', 'AI灵签', 'g'), 'AI好签', 'AI灵签', 'g')::jsonb, updated_at = NOW() 
-                        WHERE key = 'site_config' AND (data::text LIKE '%东方玄学%' OR data::text LIKE '%AI好签%')
+                        SET data = regexp_replace(regexp_replace(regexp_replace(data::text, '东方玄学', '东方灵签', 'g'), 'AI好签', '东方灵签', 'g'), 'AI灵签', '东方灵签', 'g')::jsonb, updated_at = NOW() 
+                        WHERE key = 'site_config' AND (data::text LIKE '%东方玄学%' OR data::text LIKE '%AI好签%' OR data::text LIKE '%AI灵签%')
                     `);
                 } catch (e) {
                     // ignore if migration not needed
@@ -196,8 +206,8 @@ async function loadConfigFromDb() {
             const res = await pool.query(`SELECT data FROM app_config WHERE key = 'site_config' LIMIT 1`);
             if (res.rows.length > 0 && res.rows[0].data) {
                 let data = res.rows[0].data;
-                if (JSON.stringify(data).includes('东方玄学') || JSON.stringify(data).includes('AI好签')) {
-                    const fixedJson = JSON.stringify(data).replace(/东方玄学|AI好签/g, 'AI灵签');
+                if (JSON.stringify(data).includes('东方玄学') || JSON.stringify(data).includes('AI好签') || JSON.stringify(data).includes('AI灵签')) {
+                    const fixedJson = JSON.stringify(data).replace(/东方玄学|AI好签|AI灵签/g, '东方灵签');
                     data = JSON.parse(fixedJson);
                     saveConfigToDb(data);
                 }
@@ -208,8 +218,8 @@ async function loadConfigFromDb() {
         }
     }
     const local = safeReadJson(CONFIG_FILE, null);
-    if (local && (JSON.stringify(local).includes('东方玄学') || JSON.stringify(local).includes('AI好签'))) {
-        const fixed = JSON.parse(JSON.stringify(local).replace(/东方玄学|AI好签/g, 'AI灵签'));
+    if (local && (JSON.stringify(local).includes('东方玄学') || JSON.stringify(local).includes('AI好签') || JSON.stringify(local).includes('AI灵签'))) {
+        const fixed = JSON.parse(JSON.stringify(local).replace(/东方玄学|AI好签|AI灵签/g, '东方灵签'));
         safeWriteJson(CONFIG_FILE, fixed);
         return fixed;
     }
