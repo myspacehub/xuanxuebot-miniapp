@@ -182,14 +182,14 @@ function normalizeUsersData(data) {
     const toDeleteKeys = [];
 
     for (const [key, user] of Object.entries(data.users)) {
-        if (!user || typeof user !== 'object') {
+        if (!key || key === 'undefined' || key === 'null' || key === 'None' || !user || typeof user !== 'object') {
             toDeleteKeys.push(key);
             changed = true;
             continue;
         }
 
         // 1. 保证 user.id 绝不为 undefined 或空
-        if (!user.id || user.id === 'undefined') {
+        if (!user.id || user.id === 'undefined' || user.id === 'null' || user.id === 'None') {
             user.id = key;
             changed = true;
         }
@@ -1122,8 +1122,19 @@ app.post('/api/admin/user/update', verifyAdminAuth, (req, res) => {
 // 单个删除缘主档案
 app.post(['/api/admin/user/delete', '/api/admin/user/:userId/delete'], verifyAdminAuth, async (req, res) => {
     let targetUserId = req.params?.userId || req.body?.userId || req.body?.targetUserId;
-    if (!targetUserId) {
-        return res.status(400).json({ success: false, error: '缺少目标缘主ID' });
+    if (!targetUserId || String(targetUserId).trim() === 'undefined' || String(targetUserId).trim() === 'null' || String(targetUserId).trim() === 'None') {
+        const data = getUsersData();
+        let cleaned = 0;
+        for (const k of ['undefined', 'null', 'None', '']) {
+            if (data.users && data.users[k]) {
+                delete data.users[k];
+                cleaned++;
+            }
+        }
+        if (cleaned > 0) {
+            saveUsersData(data);
+        }
+        return res.json({ success: true, message: '已成功清理异常无效用户记录', remainingCount: Object.keys(data.users || {}).length });
     }
     targetUserId = String(targetUserId).trim();
 

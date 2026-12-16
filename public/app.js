@@ -318,6 +318,17 @@
             }
         },
 
+        // 安全请求头字符清洗，严禁非 ASCII / 控制字符直接放入 HTTP 请求头引发 WebKit 抛出 "The string did not match the expected pattern."
+        cleanHeaderValue(val) {
+            if (!val) return '';
+            const str = String(val).trim();
+            try {
+                return encodeURIComponent(str).replace(/[^\x20-\x7E]/g, '');
+            } catch (e) {
+                return str.replace(/[^\x20-\x7E]/g, '');
+            }
+        },
+
         // 管理员 API 鉴权头构建
         getAdminHeaders() {
             const token = (AppState.adminToken || localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token') || '').trim();
@@ -325,27 +336,43 @@
             const tgUser = getTelegramUser();
             const headers = { 'Content-Type': 'application/json' };
             if (token) {
-                // 安全编码 Header，严禁非 ASCII / 控制字符直接放入 HTTP 请求头引发 WebKit 抛出 "The string did not match the expected pattern."
-                try {
-                    const safeToken = encodeURIComponent(token);
+                const safeToken = this.cleanHeaderValue(token);
+                if (safeToken) {
                     headers['Authorization'] = `Bearer ${safeToken}`;
                     headers['X-Admin-Token'] = safeToken;
-                } catch (e) {}
+                }
             }
             if (adminPwd) {
-                try {
-                    headers['X-Admin-Password'] = encodeURIComponent(adminPwd);
-                } catch (e) {}
+                const safePwd = this.cleanHeaderValue(adminPwd);
+                if (safePwd) {
+                    headers['X-Admin-Password'] = safePwd;
+                }
             }
             if (tgUser && tgUser.id != null) {
-                try {
-                    headers['X-TG-User-Id'] = encodeURIComponent(String(tgUser.id).trim());
-                } catch (e) {}
+                const safeTgId = this.cleanHeaderValue(String(tgUser.id).trim());
+                if (safeTgId) {
+                    headers['X-TG-User-Id'] = safeTgId;
+                }
             }
             return headers;
         },
 
         async _safeFetchJson(url, options = {}) {
+            // 安全清洗所有的 HTTP headers，确保不包含非 ASCII 或非法控制字符
+            if (options.headers && typeof options.headers === 'object') {
+                const sanitized = {};
+                for (const [k, v] of Object.entries(options.headers)) {
+                    if (v !== undefined && v !== null && v !== '') {
+                        const safeKey = String(k).replace(/[^a-zA-Z0-9\-_]/g, '');
+                        const safeVal = this.cleanHeaderValue(v);
+                        if (safeKey && safeVal) {
+                            sanitized[safeKey] = safeVal;
+                        }
+                    }
+                }
+                options.headers = sanitized;
+            }
+
             try {
                 const res = await fetch(url, options);
                 const text = await res.text();
@@ -357,6 +384,15 @@
                 }
                 return json;
             } catch (e) {
+                // 针对 Safari/WebKit 特有的 "The string did not match the expected pattern." 错误，提供安全降级重试
+                if (e && e.message && e.message.includes('pattern')) {
+                    try {
+                        const fallbackHeaders = { 'Content-Type': 'application/json' };
+                        const res = await fetch(url, { ...options, headers: fallbackHeaders });
+                        const text = await res.text();
+                        return JSON.parse(text);
+                    } catch (retryErr) {}
+                }
                 return { success: false, error: e.message || '网络请求异常' };
             }
         },
@@ -408,11 +444,11 @@
             });
         },
 
-        async deleteAdminUser(targetUserId) {
+        async deleteAdminUser(targetUserId, force = false) {
             return await this._safeFetchJson(`${API_BASE}/api/admin/user/delete`, {
                 method: 'POST',
                 headers: this.getAdminHeaders(),
-                body: JSON.stringify({ userId: targetUserId, targetUserId })
+                body: JSON.stringify({ userId: targetUserId, targetUserId, force: !!force })
             });
         },
 
@@ -2092,20 +2128,36 @@
             UI.showLoading('正在加载管理员后台数据...');
             let data = await API.getAdminData();
 
-            // 智能自愈机制：若凭证因服务端重启或轮转失效，只要保留有效口令，自动静默重新鉴权
+            // 智能自愈机制：若凭证因服务端重启或轮转失效，优先使用当前有效 Telegram 身份或本地口令静默重新鉴权
             if (!data || !data.success) {
-                const pwd = (AppState.adminPassword || localStorage.getItem('ai_chouqian_admin_pwd') || localStorage.getItem('agy_admin_pwd') || '').trim();
-                if (pwd) {
+                const tgUser = getTelegramUser();
+                if (tgUser && tgUser.id) {
                     try {
-                        const relogin = await API.adminLogin(pwd);
+                        const relogin = await API.adminLogin('', String(tgUser.id).trim());
                         if (relogin && relogin.success && relogin.token) {
                             AppState.adminToken = relogin.token;
                             localStorage.setItem('ai_chouqian_admin_token', relogin.token);
                             localStorage.setItem('agy_admin_token', relogin.token);
                             data = await API.getAdminData();
                         }
-                    } catch (reErr) {
-                        console.warn('[Admin Auto-Healing] 静默重新鉴权跳过:', reErr);
+                    } catch (tgErr) {
+                        console.warn('[Admin Auto-Healing] Telegram 白名单自愈跳过:', tgErr);
+                    }
+                }
+                if (!data || !data.success) {
+                    const pwd = (AppState.adminPassword || localStorage.getItem('ai_chouqian_admin_pwd') || localStorage.getItem('agy_admin_pwd') || '').trim();
+                    if (pwd) {
+                        try {
+                            const relogin = await API.adminLogin(pwd);
+                            if (relogin && relogin.success && relogin.token) {
+                                AppState.adminToken = relogin.token;
+                                localStorage.setItem('ai_chouqian_admin_token', relogin.token);
+                                localStorage.setItem('agy_admin_token', relogin.token);
+                                data = await API.getAdminData();
+                            }
+                        } catch (reErr) {
+                            console.warn('[Admin Auto-Healing] 静默重新鉴权跳过:', reErr);
+                        }
                     }
                 }
             }
@@ -2116,8 +2168,10 @@
                 AppState.adminToken = '';
                 localStorage.removeItem('ai_chouqian_admin_token');
                 localStorage.removeItem('agy_admin_token');
-                AppState.isAdmin = false;
-                if (AppState.userRole === 'admin') AppState.userRole = 'user';
+                // 仅在明确非管理员时才降级权限
+                if (!AppState.isAdmin) {
+                    AppState.userRole = 'user';
+                }
                 updateQuotaDisplay();
                 this.showAdminAuth();
                 return;
@@ -2188,11 +2242,43 @@
             const tbody = document.getElementById("admin-users-tbody");
             if (!tbody) return;
 
-            if (users && typeof users === 'object') {
-                AppState.adminUsersMap = users;
-            } else if (!AppState.adminUsersMap) {
-                AppState.adminUsersMap = {};
+            const rawUsers = (users && typeof users === 'object') ? users : (AppState.adminUsersMap || {});
+            // 严格过滤异常键名并自动合并重复的 Telegram 账号
+            const cleanMap = {};
+            const seenTgIds = new Map();
+            for (const [uid, u] of Object.entries(rawUsers)) {
+                if (!uid || uid === 'undefined' || uid === 'null' || uid === 'None' || !u || typeof u !== 'object') continue;
+                if (!u.id || u.id === 'undefined' || u.id === 'null') u.id = uid;
+
+                const tgKey = u.tgId ? String(u.tgId).trim() : (uid.startsWith('tg_') ? uid.slice(3) : (/^\d+$/.test(uid) ? uid : null));
+                if (tgKey) {
+                    const canonicalId = `tg_${tgKey}`;
+                    if (seenTgIds.has(tgKey)) {
+                        const existingKey = seenTgIds.get(tgKey);
+                        const prev = cleanMap[existingKey];
+                        if (prev) {
+                            if (u.role === 'admin' || prev.role === 'admin') {
+                                prev.role = 'admin';
+                                prev.isAdmin = true;
+                                prev.isPro = true;
+                            } else if (u.role === 'pro' || prev.role === 'pro') {
+                                prev.role = 'pro';
+                                prev.isPro = true;
+                            }
+                            prev.times = Math.max(Number(prev.times) || 0, Number(u.times) || 0);
+                            prev.points = Math.max(Number(prev.points) || 0, Number(u.points) || 0);
+                            prev.nickname = prev.nickname || u.nickname || '';
+                            prev.username = prev.username || u.username || '';
+                        }
+                        continue;
+                    }
+                    seenTgIds.set(tgKey, canonicalId);
+                    cleanMap[canonicalId] = { ...u, id: canonicalId, tgId: tgKey };
+                } else {
+                    cleanMap[uid] = u;
+                }
             }
+            AppState.adminUsersMap = cleanMap;
 
             if (!AppState.adminUserSelectedIds) AppState.adminUserSelectedIds = new Set();
             if (!AppState.adminUserPageSize) AppState.adminUserPageSize = 20;
@@ -2334,12 +2420,20 @@
                 // 绑定单体删除
                 const delBtn = tr.querySelector(".admin-del-user-btn");
                 delBtn.onclick = async () => {
-                    if (!confirm(`⚠️ 确定要删除缘主【${u.nickname || uid}】吗？此操作不可逆！`)) return;
+                    const isAdmin = u.role === 'admin' || u.isAdmin;
+                    let force = false;
+                    if (isAdmin) {
+                        if (!confirm(`⚠️ 警告：缘主【${u.nickname || uid}】具有系统管理员权限！\n确定要强制删除该管理员账号吗？此操作不可逆！`)) return;
+                        force = true;
+                    } else {
+                        if (!confirm(`⚠️ 确定要删除缘主【${u.nickname || uid}】吗？此操作不可逆！`)) return;
+                    }
                     delBtn.disabled = true;
                     delBtn.innerHTML = "⏳...";
-                    const res = await API.deleteAdminUser(uid);
+                    const res = await API.deleteAdminUser(uid, force);
                     if (res && res.success) {
                         delete AppState.adminUsersMap[uid];
+                        if (uid === 'undefined') delete AppState.adminUsersMap['undefined'];
                         AppState.adminUserSelectedIds.delete(uid);
                         UI.showToast(`已删除缘主 [${u.nickname || uid}]`, 2200);
                         UI.renderAdminUserTable();

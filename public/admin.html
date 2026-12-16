@@ -1371,14 +1371,41 @@
         // 应用系统核心数据
         function applySystemData(data) {
             globalConfig = data.config || {};
-            globalUsers = data.users || {};
+            const rawUsers = data.users || {};
+            globalUsers = {};
 
-            // 自动规范化所有用户档案，确保 ID 绝不为 undefined，并以字典键名为准
-            Object.entries(globalUsers).forEach(([k, u]) => {
-                if (u && typeof u === 'object') {
-                    if (!u.id || u.id === 'undefined') {
-                        u.id = k;
+            // 严格过滤异常键名并自动合并重复的 Telegram 账号
+            const seenTgIds = new Map();
+            Object.entries(rawUsers).forEach(([k, u]) => {
+                if (!k || k === 'undefined' || k === 'null' || k === 'None' || !u || typeof u !== 'object') return;
+                if (!u.id || u.id === 'undefined' || u.id === 'null') u.id = k;
+
+                const tgKey = u.tgId ? String(u.tgId).trim() : (k.startsWith('tg_') ? k.slice(3) : (/^\d+$/.test(k) ? k : null));
+                if (tgKey) {
+                    const canonicalId = `tg_${tgKey}`;
+                    if (seenTgIds.has(tgKey)) {
+                        const existingKey = seenTgIds.get(tgKey);
+                        const prev = globalUsers[existingKey];
+                        if (prev) {
+                            if (u.role === 'admin' || prev.role === 'admin') {
+                                prev.role = 'admin';
+                                prev.isAdmin = true;
+                                prev.isPro = true;
+                            } else if (u.role === 'pro' || prev.role === 'pro') {
+                                prev.role = 'pro';
+                                prev.isPro = true;
+                            }
+                            prev.times = Math.max(Number(prev.times) || 0, Number(u.times) || 0);
+                            prev.points = Math.max(Number(prev.points) || 0, Number(u.points) || 0);
+                            prev.nickname = prev.nickname || u.nickname || '';
+                            prev.username = prev.username || u.username || '';
+                        }
+                        return;
                     }
+                    seenTgIds.set(tgKey, canonicalId);
+                    globalUsers[canonicalId] = { ...u, id: canonicalId, tgId: tgKey };
+                } else {
+                    globalUsers[k] = u;
                 }
             });
 
@@ -2057,9 +2084,29 @@
 
         // 单个删除缘主档案
         async function deleteSingleUser(userId) {
+            if (!userId || userId === 'undefined' || userId === 'null') {
+                showToast('正在清理异常无效缘主档案...', '🗑️');
+                try {
+                    const data = await fetchAdminJson(`${API_BASE}/api/admin/user/delete`, {
+                        method: 'POST',
+                        headers: getAdminAuthHeaders({
+                            'Content-Type': 'application/json'
+                        }),
+                        body: JSON.stringify({ userId: 'undefined', force: true })
+                    });
+                    delete globalUsers['undefined'];
+                    userSelectedIds.delete('undefined');
+                    filterUsersList();
+                    showToast('已成功清理无效记录！', '✅');
+                } catch (e) {
+                    showToast('清理异常: ' + e.message, '❌');
+                }
+                return;
+            }
+
             const user = globalUsers[userId];
             const name = user?.nickname || user?.username || userId;
-            const isAdmin = user?.role === 'admin';
+            const isAdmin = user?.role === 'admin' || user?.isAdmin;
             const confirmPrompt = isAdmin
                 ? `⚠️ 警告：缘主【${name}】(${userId}) 具有系统管理员权限！\n确定要强制删除该管理员账号吗？删除后该账号将被移出管理员白名单，此操作不可逆！`
                 : `⚠️ 确定要删除缘主【${name}】(${userId}) 吗？\n删除后该缘主所有记录将被清空，此操作不可逆！`;

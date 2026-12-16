@@ -3075,10 +3075,16 @@ def get_users_data():
     to_remove = []
     changed = False
     for k, u in list(users.items()):
-        if not isinstance(u, dict):
+        if str(k) in ('undefined', 'null', 'None', '') or not k:
+            to_remove.append(k)
+            changed = True
             continue
-        if not u.get('id') or u.get('id') == 'undefined':
-            u['id'] = k
+        if not isinstance(u, dict):
+            to_remove.append(k)
+            changed = True
+            continue
+        if not u.get('id') or str(u.get('id')) in ('undefined', 'null', 'None', ''):
+            u['id'] = str(k)
             changed = True
         if str(k).isdigit():
             canon_k = f"tg_{k}"
@@ -3445,6 +3451,141 @@ def execute_paid_service(chat_id, user_key, sender_id, pending_item):
         tb.send_message(chat_id, "⚠️ 分析时发生错误，请检查输入格式后重试。")
     finally:
         user_service.pop(user_key, None)
+
+def process_date_type_selection(chat_id, user_id, from_user, date_type, msg=None):
+    """统一处理日期类型确认（阳历/阴历），严格遵循消耗积分前须让用户确认的业务逻辑"""
+    uid = f"{chat_id}:{user_id}"
+    ctx = date_type_wait.pop(uid, None)
+    if not ctx:
+        tb.send_message(chat_id, "⌛️ 日期确认会话已失效，请重新输入生辰信息。")
+        return
+
+    birth_info = ctx['birth_info']
+    name, gender, svc = ctx['name'], ctx['gender'], ctx['svc']
+    original_input = ctx.get('original_input', birth_info.copy())
+
+    lunar_date = ""
+    if date_type == "阳历":
+        lunar_date = solar_to_lunar(birth_info['year'], birth_info['month'], birth_info['day'])
+    else:
+        sd = lunar_to_solar(birth_info['year'], birth_info['month'], birth_info['day'])
+        lunar_date = solar_to_lunar(sd['year'], sd['month'], sd['day'])
+        birth_info = {'year': sd['year'], 'month': sd['month'], 'day': sd['day'],
+                      'hour': birth_info['hour'], 'minute': birth_info.get('minute', 0)}
+
+    try:
+        cfg = get_config()
+        paid_services = cfg.get('paidServices', {
+            "liunian": {"name": "流年大运", "points": 20, "stars": 10, "proFree": True},
+            "ziwei": {"name": "紫微斗数", "points": 20, "stars": 10, "proFree": True},
+            "qiming": {"name": "取名能手", "points": 30, "stars": 15, "proFree": True}
+        })
+
+        cost_header = ""
+        if svc in paid_services:
+            svc_cfg = paid_services[svc]
+            req_points = svc_cfg.get('points', 20)
+            pro_free = svc_cfg.get('proFree', True)
+            sender_id = str(user_id)
+            user_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
+            user_obj = get_or_create_user(user_key, tg_user=from_user)
+            is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
+
+            if is_pro_user and pro_free:
+                cost_header = f"👑 *PRO 尊享特权*：本次【{svc_cfg.get('name', svc)}】已免除 {req_points} 功德积分\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+            else:
+                curr_pts = user_obj.get('points', 0)
+                if curr_pts < req_points:
+                    kb = InlineKeyboardMarkup(row_width=2)
+                    kb.add(
+                        InlineKeyboardButton("⭐️ 充值积分 / 开通PRO", callback_data="buy_vip"),
+                        InlineKeyboardButton("📅 每日签到领积分", callback_data="daily_sign")
+                    )
+                    tb.send_message(
+                        chat_id,
+                        f"🔒 *【{svc_cfg.get('name', svc)}】为深度功德收费项目*\n\n"
+                        f"• 本次推演所需：*{req_points} 功德积分*\n"
+                        f"• 缘主当前功德：*{curr_pts} 积分*\n\n"
+                        f"抱歉，您的功德积分不足以启用法门。\n"
+                        f"请发送 /buy 充值功德积分，或开通 PRO 会员享无限免费畅算！",
+                        reply_markup=kb,
+                        parse_mode='Markdown'
+                    )
+                    user_service.pop(uid, None)
+                    return
+                else:
+                    # 积分充足：必须先提醒用户即将消耗积分，用户确认后才进行下一步扣费并测算
+                    pending_item = _stamp({
+                        'svc': svc,
+                        'svc_name': svc_cfg.get('name', svc),
+                        'req_points': req_points,
+                        'name': name,
+                        'gender': gender,
+                        'date_type': date_type,
+                        'birth_info': birth_info,
+                        'original_input': original_input,
+                        'lunar_date': lunar_date,
+                        'sender_id': sender_id
+                    })
+                    pending_service_confirm[uid] = pending_item
+                    kb = InlineKeyboardMarkup(row_width=1)
+                    kb.add(
+                        InlineKeyboardButton(f"✅ 确认扣除 {req_points} 积分并测算", callback_data="confirm_service_deduct"),
+                        InlineKeyboardButton("❌ 取消测算 (不扣积分)", callback_data="cancel_service_deduct")
+                    )
+                    confirm_msg = (
+                        f"🔔 *【{svc_cfg.get('name', svc)}】测算积分确认*\n\n"
+                        f"缘主好！即将为您开启【{svc_cfg.get('name', svc)}】深度命理推演：\n\n"
+                        f"• 测算对象：*{name}（{gender}）*\n"
+                        f"• 历法时辰：*{date_type} {birth_info['year']}年{birth_info['month']}月{birth_info['day']}日 {birth_info['hour']:02d}:00*\n"
+                        f"• 本次需扣功德：*{req_points} 积分*\n"
+                        f"• 当前功德余额：*{curr_pts} 积分*\n"
+                        f"• 扣除后剩余：*{curr_pts - req_points} 积分*\n\n"
+                        f"请确认是否扣除积分并开始测算？（可点击下方按钮或直接回复「确认」/「取消」）"
+                    )
+                    tb.send_message(chat_id, confirm_msg, reply_markup=kb, parse_mode='Markdown')
+                    return
+
+        if svc == "bazi":
+            result, _ = generate_bazi_detail(name, birth_info, gender, date_type, lunar_date)
+            tb.send_message(chat_id, result, parse_mode='Markdown')
+            bazi_context[uid] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender,
+                                        'date_type': date_type, 'lunar_date': lunar_date})
+        elif svc == "yinyuan":
+            result = generate_yinyuan_detail(name, birth_info, gender)
+            tb.send_message(chat_id, result, parse_mode='Markdown')
+            yinyuan_context[uid] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender})
+        elif svc == "ziwei":
+            result = generate_ziwei_detail(name, birth_info, gender, date_type, original_input)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+        elif svc == "today":
+            result = generate_today_fortune(name, birth_info, gender)
+            tb.send_message(chat_id, result, parse_mode='Markdown')
+        elif svc == "qiming":
+            result = generate_qiming_detail(name, birth_info, gender)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+            qiming_context[uid] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender})
+        elif svc == "liunian":
+            result = generate_liunian_dayun(name, birth_info, gender, lunar_date)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+            bazi_context[uid] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender,
+                                        'date_type': date_type, 'lunar_date': lunar_date})
+        elif svc == "jishi":
+            result = generate_jishi_detail(birth_info, gender)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+    except Exception as e:
+        logger.exception(f"执行【{svc}】测算失败: {e}")
+        tb.send_message(chat_id, "⚠️ 分析时发生错误，请检查输入格式后重试。")
+    finally:
+        user_service.pop(uid, None)
+
+@tb.callback_query_handler(func=lambda call: call.data in ['date_type_solar', 'date_type_lunar'])
+def handle_date_type_selection_callback(call):
+    """用户点击阳历/阴历按钮回调"""
+    tb.answer_callback_query(call.id)
+    date_type = '阳历' if call.data == 'date_type_solar' else '阴历'
+    user_id = call.from_user.id if call.from_user else call.message.chat.id
+    process_date_type_selection(call.message.chat.id, user_id, call.from_user, date_type)
 
 @tb.callback_query_handler(func=lambda call: call.data in ['confirm_service_deduct', 'cancel_service_deduct'])
 def handle_service_deduct_confirm_callback(call):
@@ -4121,130 +4262,11 @@ def handle(msg):
         if   any(w in text for w in ['阳历','公历','新历']): date_type = '阳历'
         elif any(w in text for w in ['阴历','农历','旧历']): date_type = '阴历'
         else:
-            reply_user(msg, "请回复「阳历」或「阴历」")
+            reply_user(msg, "请回复「阳历」或「阴历」，亦可点击上方按钮直接选择。")
             return
 
-        ctx = date_type_wait.pop(uid)
-        birth_info = ctx['birth_info']
-        name, gender, svc = ctx['name'], ctx['gender'], ctx['svc']
-        original_input = ctx.get('original_input', birth_info.copy())
-
-        lunar_date = ""
-        if date_type == "阳历":
-            lunar_date = solar_to_lunar(birth_info['year'], birth_info['month'], birth_info['day'])
-        else:
-            sd = lunar_to_solar(birth_info['year'], birth_info['month'], birth_info['day'])
-            lunar_date = solar_to_lunar(sd['year'], sd['month'], sd['day'])
-            birth_info = {'year':sd['year'],'month':sd['month'],'day':sd['day'],
-                          'hour':birth_info['hour'],'minute':birth_info.get('minute',0)}
-
-        try:
-            # 校验管理员在后台设置的深度测算收费定价与权限 (流年大运、紫微斗数、取名能手)
-            cfg = get_config()
-            paid_services = cfg.get('paidServices', {
-                "liunian": {"name": "流年大运", "points": 20, "stars": 10, "proFree": True},
-                "ziwei": {"name": "紫微斗数", "points": 20, "stars": 10, "proFree": True},
-                "qiming": {"name": "取名能手", "points": 30, "stars": 15, "proFree": True}
-            })
-
-            cost_header = ""
-            if svc in paid_services:
-                svc_cfg = paid_services[svc]
-                req_points = svc_cfg.get('points', 20)
-                pro_free = svc_cfg.get('proFree', True)
-                sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
-                user_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
-                user_obj = get_or_create_user(user_key, tg_user=msg.from_user)
-                is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
-
-                if is_pro_user and pro_free:
-                    cost_header = f"👑 *PRO 尊享特权*：本次【{svc_cfg.get('name', svc)}】已免除 {req_points} 功德积分\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
-                else:
-                    curr_pts = user_obj.get('points', 0)
-                    if curr_pts < req_points:
-                        kb = InlineKeyboardMarkup(row_width=2)
-                        kb.add(
-                            InlineKeyboardButton("⭐️ 充值积分 / 开通PRO", callback_data="buy_vip"),
-                            InlineKeyboardButton("📅 每日签到领积分", callback_data="daily_sign")
-                        )
-                        reply_user(
-                            msg,
-                            f"🔒 *【{svc_cfg.get('name', svc)}】为深度功德收费项目*\n\n"
-                            f"• 本次推演所需：*{req_points} 功德积分*\n"
-                            f"• 缘主当前功德：*{curr_pts} 积分*\n\n"
-                            f"抱歉，您的功德积分不足以启用法门。\n"
-                            f"请发送 /buy 充值功德积分，或开通 PRO 会员享无限免费畅算！",
-                            reply_markup=kb,
-                            parse_mode='Markdown'
-                        )
-                        user_service.pop(uid, None)
-                        return
-                    else:
-                        # 积分充足：根据业务规则，必须先提醒用户即将消耗积分，用户确认后才进行下一步扣费并测算
-                        pending_item = _stamp({
-                            'svc': svc,
-                            'svc_name': svc_cfg.get('name', svc),
-                            'req_points': req_points,
-                            'name': name,
-                            'gender': gender,
-                            'date_type': date_type,
-                            'birth_info': birth_info,
-                            'original_input': original_input,
-                            'lunar_date': lunar_date,
-                            'sender_id': sender_id
-                        })
-                        pending_service_confirm[uid] = pending_item
-                        kb = InlineKeyboardMarkup(row_width=1)
-                        kb.add(
-                            InlineKeyboardButton(f"✅ 确认扣除 {req_points} 积分并测算", callback_data="confirm_service_deduct"),
-                            InlineKeyboardButton("❌ 取消测算 (不扣积分)", callback_data="cancel_service_deduct")
-                        )
-                        confirm_msg = (
-                            f"🔔 *【{svc_cfg.get('name', svc)}】测算积分确认*\n\n"
-                            f"缘主好！即将为您开启【{svc_cfg.get('name', svc)}】深度命理推演：\n\n"
-                            f"• 测算对象：*{name}（{gender}）*\n"
-                            f"• 历法时辰：*{date_type} {birth_info['year']}年{birth_info['month']}月{birth_info['day']}日 {birth_info['hour']:02d}:00*\n"
-                            f"• 本次需扣功德：*{req_points} 积分*\n"
-                            f"• 当前功德余额：*{curr_pts} 积分*\n"
-                            f"• 扣除后剩余：*{curr_pts - req_points} 积分*\n\n"
-                            f"请确认是否扣除积分并开始测算？（可点击下方按钮或直接回复「确认」/「取消」）"
-                        )
-                        reply_user(msg, confirm_msg, reply_markup=kb, parse_mode='Markdown')
-                        return
-
-            if   svc == "bazi":
-                result, _ = generate_bazi_detail(name, birth_info, gender, date_type, lunar_date)
-                reply_user(msg, result, parse_mode='Markdown')
-                bazi_context[uid] = _stamp({'name':name,'birth_info':birth_info,'gender':gender,
-                                            'date_type':date_type,'lunar_date':lunar_date})
-            elif svc == "yinyuan":
-                result = generate_yinyuan_detail(name, birth_info, gender)
-                reply_user(msg, result, parse_mode='Markdown')
-                yinyuan_context[uid] = _stamp({'name':name,'birth_info':birth_info,'gender':gender})
-            elif svc == "ziwei":
-                result = generate_ziwei_detail(name, birth_info, gender, date_type, original_input)
-                reply_user(msg, cost_header + result, parse_mode='Markdown')
-            elif svc == "today":
-                result = generate_today_fortune(name, birth_info, gender)
-                reply_user(msg, result, parse_mode='Markdown')
-            elif svc == "qiming":
-                result = generate_qiming_detail(name, birth_info, gender)
-                reply_user(msg, cost_header + result, parse_mode='Markdown')
-                qiming_context[uid] = _stamp({'name':name,'birth_info':birth_info,'gender':gender})
-            elif svc == "liunian":
-                result = generate_liunian_dayun(name, birth_info, gender, lunar_date)
-                reply_user(msg, cost_header + result, parse_mode='Markdown')
-                # 保留基础上下文，便于后续再次触发流年/大运时直接复用
-                bazi_context[uid] = _stamp({'name':name,'birth_info':birth_info,'gender':gender,
-                                            'date_type':date_type,'lunar_date':lunar_date})
-            elif svc == "jishi":
-                result = generate_jishi_detail(birth_info, gender)
-                reply_user(msg, result, parse_mode='Markdown')
-        except Exception as e:
-            logger.exception(f"生成分析时出错: {e}")
-            reply_user(msg, "⚠️ 分析时发生错误，请检查输入格式后重试。")
-
-        user_service.pop(uid, None)
+        user_id = msg.from_user.id if msg.from_user else msg.chat.id
+        process_date_type_selection(msg.chat.id, user_id, msg.from_user, date_type, msg=msg)
         return
 
     # ── 流年大运 / 合婚分析（VIP版直接开放）─────────────
@@ -4382,9 +4404,15 @@ def handle(msg):
         'name': name, 'gender': gender,
         'svc': svc or 'bazi'
     })
+    kb = InlineKeyboardMarkup(row_width=2)
+    kb.add(
+        InlineKeyboardButton("☀️ 阳历 (公历)", callback_data="date_type_solar"),
+        InlineKeyboardButton("🌙 阴历 (农历)", callback_data="date_type_lunar")
+    )
     reply_user(msg,
-        f"📅 *日期类型确认*\n\n您输入的是「阳历」还是「阴历」？\n请回复：阳历 或 阴历\n\n"
+        f"📅 *日期类型确认*\n\n您输入的是「阳历」还是「阴历」？\n请回复：阳历 或 阴历（亦可点击下方按钮直接选择）：\n\n"
         f"原始输入：{birth_info['year']}年{birth_info['month']}月{birth_info['day']}日 {birth_info['hour']:02d}:00",
+        reply_markup=kb,
         parse_mode='Markdown')
 
 
@@ -4484,10 +4512,33 @@ if FLASK_AVAILABLE:
                 item['enabled'] = setting['enabled']
         return jsonify(base_types)
 
-    @app.route('/api/user/<user_id>', methods=['GET'])
+    @app.route('/api/user/<user_id>', methods=['GET', 'POST'])
     def api_user_profile(user_id):
-        user = get_or_create_user(user_id)
-        return jsonify(user)
+        tg_user = None
+        if request.is_json and request.json:
+            tg_user = request.json.get('tgUser')
+        elif request.args.get('tgUser'):
+            try:
+                tg_user = json.loads(request.args.get('tgUser'))
+            except Exception:
+                pass
+        user = get_or_create_user(user_id, tg_user=tg_user)
+        is_admin = is_telegram_admin(user_id, tg_user=tg_user) or user.get('role') == 'admin' or user.get('isAdmin') is True
+        return jsonify({
+            "success": True,
+            "user": {
+                "id": user.get('id', user_id),
+                "role": 'admin' if is_admin else (user.get('role') if user.get('role') != 'admin' else 'user'),
+                "isAdmin": bool(is_admin),
+                "isPro": True if is_admin else bool(user.get('isPro', False)),
+                "proExpireAt": user.get('proExpireAt'),
+                "times": user.get('times', 3),
+                "points": user.get('points', 50),
+                "nickname": user.get('nickname', ''),
+                "username": user.get('username', ''),
+                "lastDrawAt": user.get('lastDrawAt')
+            }
+        })
 
     @app.route('/api/user/<user_id>/draw', methods=['POST'])
     def api_user_deduct_draw(user_id):
@@ -4744,7 +4795,16 @@ if FLASK_AVAILABLE:
         req_tg = request.headers.get('X-TG-User-Id') or (token.replace('admin_tg_', '') if token.startswith('admin_tg_') else None)
         if req_tg:
             tg_str = str(req_tg).strip()
-            if tg_str in admin_ids:
+            try:
+                while '%' in tg_str:
+                    nxt = urllib.parse.unquote(tg_str)
+                    if nxt == tg_str:
+                        break
+                    tg_str = nxt
+            except Exception:
+                pass
+            tg_str = tg_str.strip().strip('"').strip("'").strip()
+            if is_telegram_admin(tg_str):
                 return True, tg_str
             u_data = get_users_data()
             u = u_data.get('users', {}).get('tg_' + tg_str) or u_data.get('users', {}).get(tg_str)
@@ -4819,7 +4879,7 @@ if FLASK_AVAILABLE:
             valid_admin_tokens.add(urllib.parse.quote(tok))
             return jsonify({"success": True, "token": tok, "isAdmin": True, "role": "admin", "message": "管理员身份认证成功"})
 
-        if tg_id and str(tg_id).strip() in admin_ids:
+        if tg_id and (is_telegram_admin(str(tg_id).strip()) or str(tg_id).strip() in admin_ids):
             tok = f'admin_tg_{str(tg_id).strip()}'
             valid_admin_tokens.add(tok)
             return jsonify({"success": True, "token": tok, "isAdmin": True, "role": "admin", "message": "Telegram 管理员白名单验证成功"})
@@ -4900,6 +4960,14 @@ if FLASK_AVAILABLE:
         uid_str = str(uid).strip()
         data = get_users_data()
         users = data.get('users', {})
+
+        if uid_str in ('undefined', 'null', 'None', ''):
+            corrupted = [k for k in list(users.keys()) if str(k) in ('undefined', 'null', 'None', '') or not k]
+            for ck in corrupted:
+                users.pop(ck, None)
+            save_users_data(data)
+            return jsonify({"success": True, "message": "已成功清理异常无效用户记录", "remainingCount": len(users)})
+
         found_key = uid_str
         user = users.get(found_key)
         if not user:
@@ -5148,6 +5216,12 @@ if FLASK_AVAILABLE:
     def api_405_handler(e):
         if request.path.startswith('/api/'):
             return jsonify({"success": False, "error": f"方法不被允许: {request.method} {request.path}"}), 405
+        return e
+
+    @app.errorhandler(500)
+    def api_500_handler(e):
+        if request.path.startswith('/api/'):
+            return jsonify({"success": False, "error": f"服务器内部异常 (500): {str(e)}"}), 500
         return e
 
     @app.route('/api/draw/<fortune_type>', methods=['GET'])

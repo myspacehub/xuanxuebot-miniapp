@@ -243,10 +243,16 @@ async function saveConfigToDb(config) {
 async function loadUsersFromDb() {
     if (dbConnected && pool) {
         try {
+            // 先在数据库层清理所有无效、异常的占位用户记录
+            try {
+                await pool.query(`DELETE FROM app_users WHERE id IN ('undefined', 'null', 'None', '') OR id IS NULL`);
+            } catch (pErr) {}
+
             const res = await pool.query(`SELECT id, data FROM app_users`);
             const users = {};
             const numericIdsToDelete = [];
             res.rows.forEach(r => {
+                if (!r.id || r.id === 'undefined' || r.id === 'null' || r.id === 'None') return;
                 users[r.id] = r.data;
                 if (/^\d+$/.test(r.id)) {
                     numericIdsToDelete.push(r.id);
@@ -268,6 +274,7 @@ async function loadUsersFromDb() {
 }
 
 async function saveUserToDb(userId, userData) {
+    if (!userId || userId === 'undefined' || userId === 'null' || userId === 'None') return;
     if (dbConnected && pool) {
         try {
             await pool.query(
