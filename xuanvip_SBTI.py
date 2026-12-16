@@ -2992,7 +2992,33 @@ ORDERS_FILE = os.path.join(DATA_DIR, 'stars_orders.json')
 
 def get_config():
     cfg = None
-    if os.path.exists(CONFIG_FILE):
+
+    # 优先从 PostgreSQL app_config 表载入云端配置
+    db_url = os.environ.get('DATABASE_URL')
+    if db_url:
+        try:
+            pg_driver, _ = get_postgres_driver()
+            if pg_driver:
+                conn = pg_driver.connect(db_url, sslmode='require')
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS app_config (
+                            key VARCHAR(64) PRIMARY KEY,
+                            data JSONB NOT NULL,
+                            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+                        );
+                        SELECT data FROM app_config WHERE key = 'site_config' LIMIT 1;
+                    """)
+                    row = cur.fetchone()
+                    conn.close()
+                    if row and row[0]:
+                        cfg = row[0] if isinstance(row[0], dict) else json.loads(row[0])
+                        if 'siteConfig' in cfg and 'brandTitle' in cfg['siteConfig']:
+                            cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('东方玄学', '东方灵签').replace('AI好签', '东方灵签').replace('AI灵签', '东方灵签')
+        except Exception as e_db:
+            logger.warning(f"从云端数据库读取系统配置异常: {e_db}")
+
+    if not cfg and os.path.exists(CONFIG_FILE):
         try:
             with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                 cfg = json.load(f)
@@ -3136,7 +3162,36 @@ def save_config(cfg):
 
 def get_users_data():
     data = {"users": {}, "defaultTimes": 3}
-    if os.path.exists(USERS_FILE):
+
+    # 优先尝试从云端数据库拉取缘主用户档案
+    db_url = os.environ.get('DATABASE_URL')
+    if db_url:
+        try:
+            pg_driver, _ = get_postgres_driver()
+            if pg_driver:
+                conn = pg_driver.connect(db_url, sslmode='require')
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS app_users (
+                            id VARCHAR(128) PRIMARY KEY,
+                            data JSONB NOT NULL,
+                            updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+                        );
+                        SELECT id, data FROM app_users;
+                    """)
+                    rows = cur.fetchall()
+                    conn.close()
+                    if rows:
+                        db_users = {}
+                        for rid, rdata in rows:
+                            if rid and str(rid) not in ('undefined', 'null', 'None', ''):
+                                db_users[str(rid)] = rdata if isinstance(rdata, dict) else json.loads(rdata)
+                        if db_users:
+                            data['users'] = db_users
+        except Exception as e_db:
+            logger.warning(f"从云端数据库读取用户档案异常: {e_db}")
+
+    if not data.get('users') and os.path.exists(USERS_FILE):
         try:
             with open(USERS_FILE, 'r', encoding='utf-8') as f:
                 data = json.load(f)
@@ -3202,10 +3257,62 @@ def save_users_data(data):
         os.makedirs(os.path.dirname(USERS_FILE), exist_ok=True)
         with open(USERS_FILE, 'w', encoding='utf-8') as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
+
+        # 若配置了 DATABASE_URL，双写持久化至 PostgreSQL app_users 表
+        db_url = os.environ.get('DATABASE_URL')
+        if db_url and data and isinstance(data, dict) and 'users' in data:
+            try:
+                pg_driver, _ = get_postgres_driver()
+                if pg_driver:
+                    conn = pg_driver.connect(db_url, sslmode='require')
+                    with conn.cursor() as cur:
+                        cur.execute("""
+                            CREATE TABLE IF NOT EXISTS app_users (
+                                id VARCHAR(128) PRIMARY KEY,
+                                data JSONB NOT NULL,
+                                updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+                            );
+                        """)
+                        for uid, udata in data.get('users', {}).items():
+                            if str(uid).isdigit() or str(uid) in ('undefined', 'null', 'None', '') or not uid:
+                                continue
+                            cur.execute("""
+                                INSERT INTO app_users (id, data, updated_at)
+                                VALUES (%s, %s, NOW())
+                                ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW();
+                            """, (str(uid), json.dumps(udata, ensure_ascii=False)))
+                    conn.commit()
+                    conn.close()
+            except Exception as e_db:
+                logger.warning(f"save_users_data 写入数据库异常（本地已成功落盘）: {e_db}")
     except Exception as e:
         logger.error(f"保存 users.json 异常: {e}")
 
 def get_stars_orders():
+    # 优先尝试从云端数据库拉取订单
+    db_url = os.environ.get('DATABASE_URL')
+    if db_url:
+        try:
+            pg_driver, _ = get_postgres_driver()
+            if pg_driver:
+                conn = pg_driver.connect(db_url, sslmode='require')
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        CREATE TABLE IF NOT EXISTS app_orders (
+                            order_id VARCHAR(128) PRIMARY KEY,
+                            data JSONB NOT NULL,
+                            created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+                        );
+                        SELECT data FROM app_orders ORDER BY created_at DESC;
+                    """)
+                    rows = cur.fetchall()
+                    conn.close()
+                    if rows:
+                        orders = [r[0] for r in rows if r and r[0]]
+                        return orders
+        except Exception as e_db:
+            logger.warning(f"从云端数据库读取订单异常: {e_db}")
+
     if os.path.exists(ORDERS_FILE):
         try:
             with open(ORDERS_FILE, 'r', encoding='utf-8') as f:
@@ -3220,6 +3327,33 @@ def save_stars_orders(orders):
         os.makedirs(os.path.dirname(ORDERS_FILE), exist_ok=True)
         with open(ORDERS_FILE, 'w', encoding='utf-8') as f:
             json.dump(orders, f, ensure_ascii=False, indent=2)
+
+        # 若配置了 DATABASE_URL，双写持久化至 PostgreSQL app_orders 表
+        db_url = os.environ.get('DATABASE_URL')
+        if db_url and isinstance(orders, list):
+            try:
+                pg_driver, _ = get_postgres_driver()
+                if pg_driver:
+                    conn = pg_driver.connect(db_url, sslmode='require')
+                    with conn.cursor() as cur:
+                        cur.execute("""
+                            CREATE TABLE IF NOT EXISTS app_orders (
+                                order_id VARCHAR(128) PRIMARY KEY,
+                                data JSONB NOT NULL,
+                                created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+                            );
+                        """)
+                        for ord_item in orders:
+                            if isinstance(ord_item, dict) and ord_item.get('orderId'):
+                                cur.execute("""
+                                    INSERT INTO app_orders (order_id, data, created_at)
+                                    VALUES (%s, %s, NOW())
+                                    ON CONFLICT (order_id) DO NOTHING;
+                                """, (str(ord_item['orderId']), json.dumps(ord_item, ensure_ascii=False)))
+                    conn.commit()
+                    conn.close()
+            except Exception as e_db:
+                logger.warning(f"save_stars_orders 写入数据库异常（本地已成功落盘）: {e_db}")
     except Exception as e:
         logger.error(f"保存 stars_orders.json 异常: {e}")
 
