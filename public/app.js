@@ -1411,7 +1411,7 @@
                 const dataUrl = canvas.toDataURL('image/png');
                 const titleStr = fortune.title || '灵签';
                 const shareDeity = AppState.currentFortuneTypeName || AppState.currentFortuneType?.name || fortune.type || '神明殿堂';
-                const shareText = `🎋【AI灵签 2.0 · 古法灵签】\n我在【${shareDeity}】求得：【${titleStr}】(${fortune.level || '吉'})\n\n📜 签诗：\n${fortune.poem || ''}\n\n心怀善念，所愿皆安！✨`;
+                const shareText = `🎋【东方灵签 2.0 · 古法灵签】\n我在【${shareDeity}】求得：【${titleStr}】(${fortune.level || '吉'})\n\n📜 签诗：\n${fortune.poem || ''}\n\n心怀善念，所愿皆安！✨`;
 
                 this.showShareModal(dataUrl, shareText, titleStr);
 
@@ -1428,7 +1428,7 @@
         },
 
         // 核心：全途径分享选择器，让用户自由选择把截图分享给好友的各种途径，绝不静默下载照片
-        showShareChooser({ title = 'AI灵签', text = '', imgDataUrl = '', fileName = '', onSaveAlbum = null }) {
+        showShareChooser({ title = '东方灵签', text = '', imgDataUrl = '', fileName = '', onSaveAlbum = null }) {
             let chooser = document.getElementById('share-chooser-modal');
             if (!chooser) {
                 chooser = document.createElement('div');
@@ -1522,7 +1522,7 @@
                         const upRes = await fetch(API_BASE + "/api/share/upload-scroll", {
                             method: "POST",
                             headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({ image: imgDataUrl, title: title || 'AI灵签' })
+                            body: JSON.stringify({ image: imgDataUrl, title: title || '东方灵签' })
                         });
                         const upData = await upRes.json();
                         if (upData && upData.success && upData.imageUrl) {
@@ -1564,13 +1564,13 @@
                         blob = await res.blob();
                     }
 
-                    const shareFileName = fileName || `AI灵签_${Date.now()}.png`;
+                    const shareFileName = fileName || `东方灵签_${Date.now()}.png`;
                     const file = new File([blob], shareFileName, { type: 'image/png' });
 
                     if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
                         closeChooser();
                         await navigator.share({
-                            title: title || 'AI灵签',
+                            title: title || '东方灵签',
                             text: text || '',
                             files: [file]
                         });
@@ -1579,7 +1579,7 @@
                     } else if (navigator.share) {
                         closeChooser();
                         await navigator.share({
-                            title: title || 'AI灵签',
+                            title: title || '东方灵签',
                             text: text || '',
                             url: window.location.href
                         });
@@ -2498,7 +2498,7 @@
                 if (el && val !== undefined) el.value = val;
             };
 
-            setVal('cfg-brand-title', (s.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签'));
+            setVal('cfg-brand-title', (s.brandTitle || '东方灵签').replace(/东方玄学|AI好签|AI灵签/g, '东方灵签'));
             setVal('cfg-subtitle', s.subtitle);
             setVal('cfg-btn-draw', t.drawBtn);
             setVal('cfg-btn-bwei', t.bweiBtn);
@@ -2693,10 +2693,10 @@
             const s = config.siteConfig || {};
             const t = config.uiTexts || {};
 
-            // 1. 品牌主副标题同步（保障 AI灵签 纯正品牌名）
-            let brandTitle = (s.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签');
-            if (brandTitle.includes('AI灵签')) {
-                brandTitle = 'AI灵签';
+            // 1. 品牌主副标题同步（保障 东方灵签 纯正品牌名）
+            let brandTitle = (s.brandTitle || '东方灵签').replace(/东方玄学|AI好签|AI灵签/g, '东方灵签');
+            if (brandTitle.includes('东方灵签')) {
+                brandTitle = '东方灵签';
             }
             document.querySelectorAll('.brand-title').forEach(el => el.textContent = brandTitle);
             document.title = `${brandTitle} 2.0 · 易道乾坤`;
@@ -2705,7 +2705,7 @@
                 document.querySelectorAll('.brand-crystal').forEach(el => el.textContent = crystal);
             }
             if (s.brandBadge) {
-                document.querySelectorAll('.brand-badge').forEach(el => el.textContent = s.brandBadge.replace(/东方玄学|AI好签/g, 'AI灵签'));
+                document.querySelectorAll('.brand-badge').forEach(el => el.textContent = s.brandBadge.replace(/东方玄学|AI好签|AI灵签/g, '东方灵签'));
             }
             if (s.subtitle) {
                 document.querySelectorAll('.brand-subtitle').forEach(el => el.textContent = s.subtitle);

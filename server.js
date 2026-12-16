@@ -155,10 +155,10 @@ function getConfig() {
         cfg.adminConfig.adminTelegramIds = Array.from(new Set([...(cfg.adminConfig.adminTelegramIds || []).map(String), ...envIds]));
     }
     if (cfg.siteConfig) {
-        cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || 'AI灵签').replace(/东方玄学|AI好签/g, 'AI灵签');
+        cfg.siteConfig.brandTitle = (cfg.siteConfig.brandTitle || '东方灵签').replace(/东方玄学|AI好签|AI灵签/g, '东方灵签');
         cfg.siteConfig.brandCrystal = '☯️';
         if (cfg.siteConfig.brandBadge) {
-            cfg.siteConfig.brandBadge = cfg.siteConfig.brandBadge.replace(/东方玄学|AI好签/g, 'AI灵签');
+            cfg.siteConfig.brandBadge = cfg.siteConfig.brandBadge.replace(/东方玄学|AI好签|AI灵签/g, '东方灵签');
         }
     }
     cfg.fortuneTypeSettings = normalizeFortuneSettings(cfg.fortuneTypeSettings);
@@ -167,7 +167,7 @@ function getConfig() {
 
 function saveConfig(cfg) {
     if (cfg && cfg.siteConfig && cfg.siteConfig.brandTitle) {
-        cfg.siteConfig.brandTitle = cfg.siteConfig.brandTitle.replace(/东方玄学|AI好签/g, 'AI灵签');
+        cfg.siteConfig.brandTitle = cfg.siteConfig.brandTitle.replace(/东方玄学|AI好签|AI灵签/g, '东方灵签');
     }
     cachedConfig = cfg;
     db.saveConfigToDb(cfg);

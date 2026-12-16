@@ -2997,13 +2997,13 @@ def get_config():
             with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                 cfg = json.load(f)
                 if 'siteConfig' in cfg and 'brandTitle' in cfg['siteConfig']:
-                    cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('东方玄学', 'AI灵签').replace('AI好签', 'AI灵签')
+                    cfg['siteConfig']['brandTitle'] = cfg['siteConfig']['brandTitle'].replace('东方玄学', '东方灵签').replace('AI好签', '东方灵签').replace('AI灵签', '东方灵签')
         except Exception as e:
             logger.warning(f"读取 config.json 异常: {e}")
     if not cfg:
         cfg = {
             "siteConfig": {
-                "brandTitle": "☯️ AI灵签 · 易道乾坤道场",
+                "brandTitle": "☯️ 东方灵签 · 易道乾坤道场",
                 "brandBadge": "2.0 PRO",
                 "brandCrystal": "☯️",
                 "subtitle": "东方神算法道 · 诚心感应",
@@ -3102,7 +3102,7 @@ def save_config(cfg):
         return False
     try:
         if 'siteConfig' in cfg and isinstance(cfg['siteConfig'], dict) and 'brandTitle' in cfg['siteConfig']:
-            cfg['siteConfig']['brandTitle'] = str(cfg['siteConfig']['brandTitle']).replace('东方玄学', 'AI灵签').replace('AI好签', 'AI灵签')
+            cfg['siteConfig']['brandTitle'] = str(cfg['siteConfig']['brandTitle']).replace('东方玄学', '东方灵签').replace('AI好签', '东方灵签').replace('AI灵签', '东方灵签')
         os.makedirs(os.path.dirname(CONFIG_FILE), exist_ok=True)
         with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
             json.dump(cfg, f, ensure_ascii=False, indent=2)
