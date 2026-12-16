@@ -1226,6 +1226,8 @@
             AppState.currentFortune = null;
             AppState.currentFortuneType = null;
             AppState.isDrawing = false;
+            document.getElementById('tab-btn-sbti')?.classList.remove('active');
+            document.getElementById('tab-btn-fortune')?.classList.add('active');
             this.showScreen('selection-screen');
         },
 
@@ -3533,6 +3535,9 @@
         });
 
         shareBtn?.addEventListener('click', shareSbtiResult);
+
+        // 打开应用默认停留在 SBTI 六维测试界面
+        switchMode('sbti');
     }
 
     function startSbtiQuiz() {

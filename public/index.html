@@ -55,11 +55,11 @@
 
             <!-- 顶部核心功能双核切换导航 -->
             <nav class="app-nav-tabs">
-                <button class="nav-tab-btn" id="tab-btn-sbti">
+                <button class="nav-tab-btn active" id="tab-btn-sbti">
                     <span class="tab-icon">🧬</span>
                     <span class="tab-label">SBTI六维测试</span>
                 </button>
-                <button class="nav-tab-btn active" id="tab-btn-fortune">
+                <button class="nav-tab-btn" id="tab-btn-fortune">
                     <span class="tab-icon">🙏</span>
                     <span class="tab-label">东方灵签</span>
                 </button>
@@ -69,7 +69,7 @@
         <!-- 主内容容器 -->
         <main id="app-main">
             <!-- 1. 签种选择界面（环形八卦圆圈与卡片切换） -->
-            <section id="selection-screen" class="screen active">
+            <section id="selection-screen" class="screen">
                 <div class="selection-control-bar">
                     <div class="section-heading-inline">
                         <h2>选择签种</h2>
@@ -376,7 +376,7 @@
             </section>
 
             <!-- 🧬 6. SBTI 2026 疯狂指数人格测试模块 -->
-            <section id="sbti-screen" class="screen sbti-module-screen">
+            <section id="sbti-screen" class="screen sbti-module-screen active">
                 <!-- SBTI 首页视图 -->
                 <div id="sbti-view-home" class="sbti-view">
                     <div class="sbti-hero-card">
