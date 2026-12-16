@@ -280,12 +280,14 @@
 
         // 管理员 API 鉴权头构建
         getAdminHeaders() {
-            const token = AppState.adminToken || localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token') || '';
+            const token = (AppState.adminToken || localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token') || '').trim();
             const tgUser = getTelegramUser();
             const headers = { 'Content-Type': 'application/json' };
             if (token) {
-                headers['Authorization'] = `Bearer ${token}`;
-                headers['X-Admin-Token'] = token;
+                // 安全编码 Header，严禁非 ASCII / 控制字符直接放入 HTTP 请求头引发 WebKit 抛出 "The string did not match the expected pattern."
+                const safeToken = encodeURIComponent(token);
+                headers['Authorization'] = `Bearer ${safeToken}`;
+                headers['X-Admin-Token'] = safeToken;
             }
             if (tgUser?.id) {
                 headers['X-TG-User-Id'] = String(tgUser.id);
@@ -293,141 +295,107 @@
             return headers;
         },
 
-        async fetchAdminOrders() {
+        async _safeFetchJson(url, options = {}) {
             try {
-                const res = await fetch(`${API_BASE}/api/admin/orders`, {
-                    headers: this.getAdminHeaders()
-                });
-                return await res.json();
+                const res = await fetch(url, options);
+                const text = await res.text();
+                let json;
+                try {
+                    json = JSON.parse(text);
+                } catch (parseErr) {
+                    return { success: false, error: text.slice(0, 150) || `服务器异常 (${res.status})` };
+                }
+                return json;
             } catch (e) {
-                return { success: false, error: e.message };
+                return { success: false, error: e.message || '网络请求异常' };
             }
+        },
+
+        async fetchAdminOrders() {
+            return await this._safeFetchJson(`${API_BASE}/api/admin/orders`, {
+                headers: this.getAdminHeaders()
+            });
         },
 
         // 管理员登录
         async adminLogin(password) {
-            try {
-                const tgUser = getTelegramUser();
-                const res = await fetch(`${API_BASE}/api/admin/login`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        password: String(password || '').trim(),
-                        tgUserId: tgUser?.id ? String(tgUser.id) : ''
-                    })
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            const tgUser = getTelegramUser();
+            return await this._safeFetchJson(`${API_BASE}/api/admin/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    password: String(password || '').trim(),
+                    tgUserId: tgUser?.id ? String(tgUser.id) : ''
+                })
+            });
         },
 
         async getAdminData() {
-            try {
-                const res = await fetch(`${API_BASE}/api/admin/data`, {
-                    headers: this.getAdminHeaders()
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            return await this._safeFetchJson(`${API_BASE}/api/admin/data`, {
+                headers: this.getAdminHeaders()
+            });
         },
 
         async consumeService(serviceId) {
-            try {
-                const userId = getUserId();
-                const res = await fetch(`${API_BASE}/api/user/${userId}/service/consume`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ serviceId })
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            const userId = getUserId();
+            return await this._safeFetchJson(`${API_BASE}/api/user/${userId}/service/consume`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ serviceId })
+            });
         },
 
         async updateAdminUser(targetUserId, updateFields) {
-            try {
-                const res = await fetch(`${API_BASE}/api/admin/user/update`, {
-                    method: 'POST',
-                    headers: this.getAdminHeaders(),
-                    body: JSON.stringify({
-                        userId: targetUserId,
-                        updates: updateFields,
-                        targetUserId,
-                        updateFields
-                    })
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            return await this._safeFetchJson(`${API_BASE}/api/admin/user/update`, {
+                method: 'POST',
+                headers: this.getAdminHeaders(),
+                body: JSON.stringify({
+                    userId: targetUserId,
+                    updates: updateFields,
+                    targetUserId,
+                    updateFields
+                })
+            });
         },
 
         async deleteAdminUser(targetUserId) {
-            try {
-                const res = await fetch(`${API_BASE}/api/admin/user/delete`, {
-                    method: 'POST',
-                    headers: this.getAdminHeaders(),
-                    body: JSON.stringify({ userId: targetUserId, targetUserId })
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            return await this._safeFetchJson(`${API_BASE}/api/admin/user/delete`, {
+                method: 'POST',
+                headers: this.getAdminHeaders(),
+                body: JSON.stringify({ userId: targetUserId, targetUserId })
+            });
         },
 
         async batchDeleteAdminUsers(userIds) {
-            try {
-                const res = await fetch(`${API_BASE}/api/admin/users/batch-delete`, {
-                    method: 'POST',
-                    headers: this.getAdminHeaders(),
-                    body: JSON.stringify({ userIds })
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            return await this._safeFetchJson(`${API_BASE}/api/admin/users/batch-delete`, {
+                method: 'POST',
+                headers: this.getAdminHeaders(),
+                body: JSON.stringify({ userIds })
+            });
         },
 
         async resetAdminUsers(confirmText) {
-            try {
-                const res = await fetch(`${API_BASE}/api/admin/users/reset`, {
-                    method: 'POST',
-                    headers: this.getAdminHeaders(),
-                    body: JSON.stringify({ confirmText })
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            return await this._safeFetchJson(`${API_BASE}/api/admin/users/reset`, {
+                method: 'POST',
+                headers: this.getAdminHeaders(),
+                body: JSON.stringify({ confirmText })
+            });
         },
 
         async resetAdminOrders(confirmText) {
-            try {
-                const res = await fetch(`${API_BASE}/api/admin/orders/reset`, {
-                    method: 'POST',
-                    headers: this.getAdminHeaders(),
-                    body: JSON.stringify({ confirmText })
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            return await this._safeFetchJson(`${API_BASE}/api/admin/orders/reset`, {
+                method: 'POST',
+                headers: this.getAdminHeaders(),
+                body: JSON.stringify({ confirmText })
+            });
         },
 
         async updateAdminConfig(newConfig) {
-            try {
-                const res = await fetch(`${API_BASE}/api/admin/config/update`, {
-                    method: 'POST',
-                    headers: this.getAdminHeaders(),
-                    body: JSON.stringify(newConfig)
-                });
-                return await res.json();
-            } catch (e) {
-                return { success: false, error: e.message };
-            }
+            return await this._safeFetchJson(`${API_BASE}/api/admin/config/update`, {
+                method: 'POST',
+                headers: this.getAdminHeaders(),
+                body: JSON.stringify(newConfig)
+            });
         }
     };
 
@@ -2894,8 +2862,9 @@
                     initialUserPoints: parseInt(document.getElementById('cfg-initial-points')?.value) || 50
                 };
                 const newSettings = {};
+                const allFortuneChks = Array.from(document.querySelectorAll('.cfg-fortune-pro-chk'));
                 CANONICAL_FORTUNE_TYPES.forEach(item => {
-                    const chk = document.querySelector(`.cfg-fortune-pro-chk[data-id="${item.id}"]`);
+                    const chk = allFortuneChks.find(el => el.dataset.id === item.id);
                     const isChecked = chk ? chk.checked : item.defaultPro;
                     const entry = {
                         id: item.id,
@@ -2916,8 +2885,10 @@
                 if (quickRows.length > 0) {
                     quickRows.forEach(row => {
                         const id = row.dataset.id;
-                        const starsVal = parseInt(row.querySelector(`.quick-pkg-stars[data-id="${id}"]`)?.value, 10);
-                        const numVal = parseInt(row.querySelector(`.quick-pkg-val[data-id="${id}"]`)?.value, 10);
+                        const starsInput = Array.from(row.querySelectorAll('.quick-pkg-stars')).find(el => el.dataset.id === id);
+                        const valInput = Array.from(row.querySelectorAll('.quick-pkg-val')).find(el => el.dataset.id === id);
+                        const starsVal = parseInt(starsInput?.value, 10);
+                        const numVal = parseInt(valInput?.value, 10);
                         const targetPkg = updatedStarsPackages.find(p => p.id === id);
                         if (targetPkg) {
                             if (!isNaN(starsVal)) targetPkg.stars = starsVal;
@@ -3064,11 +3035,17 @@
 
                 document.querySelectorAll(".admin-pkg-card").forEach(card => {
                     const id = card.dataset.id;
-                    const type = card.querySelector(`.cfg-pkg-type[data-id="${id}"]`)?.value || "points";
-                    const name = card.querySelector(`.cfg-pkg-name[data-id="${id}"]`)?.value?.trim() || "功德充值套餐";
-                    const stars = parseInt(card.querySelector(`.cfg-pkg-stars[data-id="${id}"]`)?.value, 10) || 10;
-                    const dynVal = parseInt(card.querySelector(`.cfg-pkg-dynamic-val[data-id="${id}"]`)?.value, 10) || 10;
-                    const desc = card.querySelector(`.cfg-pkg-desc[data-id="${id}"]`)?.value?.trim() || "";
+                    const typeSelect = Array.from(card.querySelectorAll('.cfg-pkg-type')).find(el => el.dataset.id === id);
+                    const nameInput = Array.from(card.querySelectorAll('.cfg-pkg-name')).find(el => el.dataset.id === id);
+                    const starsInput = Array.from(card.querySelectorAll('.cfg-pkg-stars')).find(el => el.dataset.id === id);
+                    const dynValInput = Array.from(card.querySelectorAll('.cfg-pkg-dynamic-val')).find(el => el.dataset.id === id);
+                    const descInput = Array.from(card.querySelectorAll('.cfg-pkg-desc')).find(el => el.dataset.id === id);
+
+                    const type = typeSelect?.value || "points";
+                    const name = nameInput?.value?.trim() || "功德充值套餐";
+                    const stars = parseInt(starsInput?.value, 10) || 10;
+                    const dynVal = parseInt(dynValInput?.value, 10) || 10;
+                    const desc = descInput?.value?.trim() || "";
 
                     const pkgItem = {
                         id,

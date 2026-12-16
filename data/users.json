@@ -1,13 +1,15 @@
 {
   "users": {
     "user_ujmirz0g": {
-      "times": 19,
+      "times": 0,
       "createdAt": "2026-12-13T09:21:32.322Z",
-      "lastDrawAt": "2026-12-15T13:03:51.852Z",
-      "lastResetDate": "2026-12-15",
-      "totalDraws": 9,
-      "isPro": true,
-      "proExpireAt": "2027-01-14T13:03:42.607Z"
+      "lastDrawAt": "2026-12-16T05:30:25.465Z",
+      "lastResetDate": "2026-12-16",
+      "totalDraws": 10,
+      "isPro": false,
+      "proExpireAt": "2027-01-14T13:03:42.607Z",
+      "points": 40,
+      "role": "user"
     },
     "user_mblwgsa7": {
       "times": 3,
@@ -218,6 +220,21 @@
       "isPro": true,
       "isAdmin": true,
       "createdAt": "2026-12-16T04:36:17.361Z"
+    },
+    "user_b6odemxg": {
+      "id": "user_b6odemxg",
+      "tgId": null,
+      "username": "",
+      "nickname": "",
+      "role": "user",
+      "isPro": false,
+      "proExpireAt": null,
+      "times": 8,
+      "points": 50,
+      "lastResetDate": "2026-12-16",
+      "createdAt": "2026-12-16T05:31:31.983Z",
+      "lastDrawAt": null,
+      "totalDraws": 0
     }
   },
   "defaultTimes": 3

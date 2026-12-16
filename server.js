@@ -54,8 +54,9 @@ app.use((req, res, next) => {
     next();
 });
 
-// Parse JSON bodies
-app.use(express.json());
+// Parse JSON bodies (提升限制至 50mb，彻底避免 request entity too large)
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // Serve static files with no-cache headers for scripts, styles and html
 app.use(express.static(path.join(__dirname, 'public'), {
@@ -829,6 +830,11 @@ function verifyAdminAuth(req, res, next) {
     if (rawHeader.startsWith('Bearer ')) {
         token = rawHeader.slice(7).trim();
     }
+    try {
+        if (token && token.includes('%')) {
+            token = decodeURIComponent(token);
+        }
+    } catch (e) {}
     const config = getConfig();
     const adminPassword = getEffectiveAdminPassword();
     const adminIds = (config.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
@@ -1047,23 +1053,28 @@ app.post('/api/admin/users/reset', verifyAdminAuth, async (req, res) => {
 });
 
 app.post('/api/admin/config/update', verifyAdminAuth, (req, res) => {
-    // 兼容 { siteConfig, ... } 以及 { newConfig: { siteConfig, ... } }
-    const payload = req.body?.newConfig || req.body || {};
-    const { siteConfig, uiTexts, fortuneTypeSettings, starsPackages, adminConfig, paidServices } = payload;
-    const currentConfig = getConfig();
+    try {
+        // 兼容 { siteConfig, ... } 以及 { newConfig: { siteConfig, ... } }
+        const payload = req.body?.newConfig || req.body || {};
+        const { siteConfig, uiTexts, fortuneTypeSettings, starsPackages, adminConfig, paidServices } = payload;
+        const currentConfig = getConfig();
 
-    if (siteConfig) currentConfig.siteConfig = { ...currentConfig.siteConfig, ...siteConfig };
-    if (uiTexts) currentConfig.uiTexts = { ...currentConfig.uiTexts, ...uiTexts };
-    if (fortuneTypeSettings) currentConfig.fortuneTypeSettings = normalizeFortuneSettings(currentConfig.fortuneTypeSettings, fortuneTypeSettings);
-    if (starsPackages) currentConfig.starsPackages = starsPackages;
-    if (adminConfig) currentConfig.adminConfig = { ...currentConfig.adminConfig, ...adminConfig };
-    if (paidServices) currentConfig.paidServices = { ...currentConfig.paidServices, ...paidServices };
+        if (siteConfig) currentConfig.siteConfig = { ...currentConfig.siteConfig, ...siteConfig };
+        if (uiTexts) currentConfig.uiTexts = { ...currentConfig.uiTexts, ...uiTexts };
+        if (fortuneTypeSettings) currentConfig.fortuneTypeSettings = normalizeFortuneSettings(currentConfig.fortuneTypeSettings, fortuneTypeSettings);
+        if (starsPackages) currentConfig.starsPackages = starsPackages;
+        if (adminConfig) currentConfig.adminConfig = { ...currentConfig.adminConfig, ...adminConfig };
+        if (paidServices) currentConfig.paidServices = { ...currentConfig.paidServices, ...paidServices };
 
-    const ok = saveConfig(currentConfig);
-    if (ok) {
-        res.json({ success: true, config: currentConfig });
-    } else {
-        res.status(500).json({ success: false, error: '保存配置异常' });
+        const ok = saveConfig(currentConfig);
+        if (ok) {
+            res.json({ success: true, config: currentConfig });
+        } else {
+            res.status(500).json({ success: false, error: '保存配置异常' });
+        }
+    } catch (err) {
+        console.error('[Admin] 更新配置异常:', err);
+        res.status(500).json({ success: false, error: err.message || '更新配置异常' });
     }
 });
 
@@ -1660,6 +1671,19 @@ app.post("/api/share/upload-scroll", express.json({ limit: "15mb" }), (req, res)
 // Health check endpoint for Render
 app.get('/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// 全局错误统一处理中间件（保障全域返回规范 JSON，避免 Safari 解析 HTML 错误页时报 The string did not match the expected pattern）
+app.use((err, req, res, next) => {
+    console.error('[Global Error Middleware]', err);
+    if (res.headersSent) {
+        return next(err);
+    }
+    const statusCode = err.status || err.statusCode || 500;
+    res.status(statusCode).json({
+        success: false,
+        error: err.message || '服务器处理异常'
+    });
 });
 
 let TelegramBotManager = null;

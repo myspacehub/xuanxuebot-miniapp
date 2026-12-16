@@ -61,6 +61,7 @@ tb = telebot.TeleBot(TOKEN, threaded=False)
 # ============ 用户状态（含时间戳用于TTL清理）============
 user_service   = {}   # uid -> svc
 date_type_wait = {}   # uid -> {birth_info, name, gender, svc, ts}
+pending_service_confirm = {}  # uid -> {svc, svc_name, req_points, name, gender, date_type, birth_info, original_input, lunar_date, ts}
 bazi_context   = {}   # uid -> {name, birth_info, gender, ...}
 yinyuan_context = {}  # uid -> {name, birth_info, gender, waiting_hehun}
 qiming_context  = {}  # uid -> {name, birth_info, gender}
@@ -2907,7 +2908,7 @@ def reply_user(msg, text, **kwargs):
 def clear_user_state(msg):
     """只清理当前用户自己的流程状态，不影响群里其他用户。"""
     uid = state_user_key(msg)
-    for store in (user_service, date_type_wait, bazi_context, yinyuan_context, qiming_context, sbti_context):
+    for store in (user_service, date_type_wait, pending_service_confirm, bazi_context, yinyuan_context, qiming_context, sbti_context):
         store.pop(uid, None)
 
 
@@ -3241,6 +3242,143 @@ def handle_cmd_buy_callback(call):
     tb.answer_callback_query(call.id)
     stars_recharge_cmd(call.message)
 
+def execute_paid_service(chat_id, user_key, sender_id, pending_item):
+    """执行深度付费测算服务并扣除功德积分"""
+    svc = pending_item.get('svc')
+    svc_name = pending_item.get('svc_name', svc)
+    req_points = pending_item.get('req_points', 0)
+    name = pending_item.get('name', '缘主')
+    gender = pending_item.get('gender', '男')
+    date_type = pending_item.get('date_type', '阳历')
+    birth_info = pending_item.get('birth_info')
+    original_input = pending_item.get('original_input', birth_info)
+    lunar_date = pending_item.get('lunar_date', '')
+
+    all_users = get_users_data()
+    if 'users' not in all_users:
+        all_users['users'] = {}
+    user_obj = all_users['users'].get(sender_id)
+    if not user_obj:
+        user_obj = get_or_create_user(sender_id)
+
+    curr_pts = user_obj.get('points', 0)
+    is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
+
+    cost_header = ""
+    if not is_pro_user:
+        if curr_pts < req_points:
+            kb = InlineKeyboardMarkup(row_width=2)
+            kb.add(
+                InlineKeyboardButton("⭐️ 充值积分 / 开通PRO", callback_data="buy_vip"),
+                InlineKeyboardButton("📅 每日签到领积分", callback_data="daily_sign")
+            )
+            tb.send_message(
+                chat_id,
+                f"🔒 *功德积分不足*\n\n"
+                f"本次【{svc_name}】需消耗 *{req_points} 功德积分*，缘主当前功德为 *{curr_pts} 积分*。\n"
+                f"请先充值积分或开通 PRO 会员。",
+                reply_markup=kb,
+                parse_mode='Markdown'
+            )
+            user_service.pop(user_key, None)
+            return
+
+        # 正式扣除积分并持久化保存
+        user_obj['points'] = curr_pts - req_points
+        all_users['users'][sender_id] = user_obj
+        save_users_data(all_users)
+        cost_header = f"🪙 *已扣除 {req_points} 功德积分* (剩余功德积分: {user_obj['points']})\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+    else:
+        cost_header = f"👑 *PRO 尊享特权*：本次【{svc_name}】已免除 {req_points} 功德积分\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+
+    try:
+        if svc == "bazi":
+            result, _ = generate_bazi_detail(name, birth_info, gender, date_type, lunar_date)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+            bazi_context[user_key] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender,
+                                              'date_type': date_type, 'lunar_date': lunar_date})
+        elif svc == "ziwei":
+            result = generate_ziwei_detail(name, birth_info, gender, date_type, original_input)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+        elif svc == "qiming":
+            result = generate_qiming_detail(name, birth_info, gender)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+            qiming_context[user_key] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender})
+        elif svc == "liunian":
+            result = generate_liunian_dayun(name, birth_info, gender, lunar_date)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+            bazi_context[user_key] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender,
+                                              'date_type': date_type, 'lunar_date': lunar_date})
+        elif svc == "yinyuan":
+            result = generate_yinyuan_detail(name, birth_info, gender)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+            yinyuan_context[user_key] = _stamp({'name': name, 'birth_info': birth_info, 'gender': gender})
+        elif svc == "today":
+            result = generate_today_fortune(name, birth_info, gender)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+        elif svc == "jishi":
+            result = generate_jishi_detail(birth_info, gender)
+            tb.send_message(chat_id, cost_header + result, parse_mode='Markdown')
+    except Exception as e:
+        logger.exception(f"执行【{svc_name}】测算失败: {e}")
+        tb.send_message(chat_id, "⚠️ 分析时发生错误，请检查输入格式后重试。")
+    finally:
+        user_service.pop(user_key, None)
+
+@tb.callback_query_handler(func=lambda call: call.data in ['confirm_service_deduct', 'cancel_service_deduct'])
+def handle_service_deduct_confirm_callback(call):
+    """用户点击确认或取消扣除积分并测算"""
+    user_id = call.from_user.id if call.from_user else call.message.chat.id
+    uid = f"{call.message.chat.id}:{user_id}"
+    pending = pending_service_confirm.pop(uid, None)
+    tb.answer_callback_query(call.id)
+    if not pending:
+        tb.send_message(call.message.chat.id, "⌛️ 确认会话已失效或已处理，如需测算请重新发起。")
+        return
+
+    if call.data == 'cancel_service_deduct':
+        svc_name = pending.get('svc_name', '测算')
+        tb.send_message(
+            call.message.chat.id,
+            f"❌ *已取消本次【{svc_name}】测算*\n未扣除任何功德积分，善信可随时重新测算。",
+            parse_mode='Markdown'
+        )
+        return
+
+    sender_id = str(user_id)
+    execute_paid_service(call.message.chat.id, uid, sender_id, pending)
+
+@tb.callback_query_handler(func=lambda call: call.data in ['buy_vip', 'daily_sign'])
+def handle_recharge_or_sign_callback(call):
+    """处理积分充值与每日签到快捷按钮回调"""
+    tb.answer_callback_query(call.id)
+    if call.data == 'buy_vip':
+        stars_recharge_cmd(call.message)
+    elif call.data == 'daily_sign':
+        sender_id = str(call.from_user.id if call.from_user else call.message.chat.id)
+        user_obj = get_or_create_user(sender_id, tg_user=call.from_user)
+        today_str = datetime.now().strftime("%Y-%m-%d")
+        if user_obj.get('lastDailyCheckIn') == today_str:
+            tb.send_message(
+                call.message.chat.id,
+                f"🙏 缘主今日已完成祈福签到！当前功德积分：*{user_obj.get('points', 0)} 分*。",
+                parse_mode='Markdown'
+            )
+        else:
+            award = 20
+            user_obj['points'] = user_obj.get('points', 0) + award
+            user_obj['lastDailyCheckIn'] = today_str
+            all_users = get_users_data()
+            if 'users' not in all_users:
+                all_users['users'] = {}
+            all_users['users'][sender_id] = user_obj
+            save_users_data(all_users)
+            tb.send_message(
+                call.message.chat.id,
+                f"🎉 *每日虔诚祈福 · 签到功德圆满！*\n\n✨ 获得福报加持：*+{award} 功德积分*\n💰 当前功德总计：*{user_obj['points']} 积分*",
+                parse_mode='Markdown'
+            )
+
 @tb.pre_checkout_query_handler(func=lambda query: True)
 def handle_stars_pre_checkout(query):
     try:
@@ -3294,7 +3432,7 @@ def my_menu_text_cmd(msg):
 def start_cmd(msg):
     uid = state_user_key(msg)
     user_service.pop(uid, None)
-    for store in (date_type_wait, bazi_context, yinyuan_context, qiming_context, sbti_context):
+    for store in (date_type_wait, pending_service_confirm, bazi_context, yinyuan_context, qiming_context, sbti_context):
         store.pop(uid, None)
     reply_user(msg,
         "🏛️ *欢迎来到玄学大师*\n\n智能命理分析系统\n\n请选择服务：",
@@ -3527,11 +3665,29 @@ def handle(msg):
             return
 
     # 定期清理过期状态（防内存泄漏）
-    for store in (date_type_wait, bazi_context, yinyuan_context, qiming_context, sbti_context):
+    for store in (date_type_wait, pending_service_confirm, bazi_context, yinyuan_context, qiming_context, sbti_context):
         _clean_stale(store)
 
     if text.startswith('/') or text in MENU_ITEMS:
         return
+
+    # ── 等待积分扣除确认 ─────────────────────────────
+    if uid in pending_service_confirm:
+        pending = pending_service_confirm.get(uid)
+        clean_text = text.strip().lower()
+        if any(w in clean_text for w in ["确认", "确定", "是", "好", "可以", "ok", "yes", "继续", "扣除"]):
+            pending_service_confirm.pop(uid, None)
+            sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
+            execute_paid_service(msg.chat.id, uid, sender_id, pending)
+            return
+        elif any(w in clean_text for w in ["取消", "算了", "不用", "不", "no", "cancel"]):
+            pending_service_confirm.pop(uid, None)
+            svc_name = pending.get('svc_name', '测算')
+            reply_user(msg, f"❌ *已取消本次【{svc_name}】测算*\n未扣除任何功德积分，善信可随时重新测算。", parse_mode='Markdown')
+            return
+        else:
+            reply_user(msg, "🔔 请点击上方按钮确认，或回复「确认」以扣除积分开启测算，回复「取消」终止流程。")
+            return
 
     # ── SBTI 测试进行中：处理答案 ─────────────────────
     if sbti_uid in sbti_context:
@@ -3635,12 +3791,37 @@ def handle(msg):
                         user_service.pop(uid, None)
                         return
                     else:
-                        user_obj['points'] = curr_pts - req_points
-                        all_users = get_users_data()
-                        if 'users' not in all_users: all_users['users'] = {}
-                        all_users['users'][sender_id] = user_obj
-                        save_users_data(all_users)
-                        cost_header = f"🪙 *已扣除 {req_points} 功德积分* (剩余功德积分: {user_obj['points']})\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
+                        # 积分充足：根据业务规则，必须先提醒用户即将消耗积分，用户确认后才进行下一步扣费并测算
+                        pending_item = _stamp({
+                            'svc': svc,
+                            'svc_name': svc_cfg.get('name', svc),
+                            'req_points': req_points,
+                            'name': name,
+                            'gender': gender,
+                            'date_type': date_type,
+                            'birth_info': birth_info,
+                            'original_input': original_input,
+                            'lunar_date': lunar_date,
+                            'sender_id': sender_id
+                        })
+                        pending_service_confirm[uid] = pending_item
+                        kb = InlineKeyboardMarkup(row_width=1)
+                        kb.add(
+                            InlineKeyboardButton(f"✅ 确认扣除 {req_points} 积分并测算", callback_data="confirm_service_deduct"),
+                            InlineKeyboardButton("❌ 取消测算 (不扣积分)", callback_data="cancel_service_deduct")
+                        )
+                        confirm_msg = (
+                            f"🔔 *【{svc_cfg.get('name', svc)}】测算积分确认*\n\n"
+                            f"缘主好！即将为您开启【{svc_cfg.get('name', svc)}】深度命理推演：\n\n"
+                            f"• 测算对象：*{name}（{gender}）*\n"
+                            f"• 历法时辰：*{date_type} {birth_info['year']}年{birth_info['month']}月{birth_info['day']}日 {birth_info['hour']:02d}:00*\n"
+                            f"• 本次需扣功德：*{req_points} 积分*\n"
+                            f"• 当前功德余额：*{curr_pts} 积分*\n"
+                            f"• 扣除后剩余：*{curr_pts - req_points} 积分*\n\n"
+                            f"请确认是否扣除积分并开始测算？（可点击下方按钮或直接回复「确认」/「取消」）"
+                        )
+                        reply_user(msg, confirm_msg, reply_markup=kb, parse_mode='Markdown')
+                        return
 
             if   svc == "bazi":
                 result, _ = generate_bazi_detail(name, birth_info, gender, date_type, lunar_date)
@@ -3712,21 +3893,35 @@ def handle(msg):
                     )
                     return
                 else:
-                    user_obj['points'] = curr_pts - req_points
-                    all_users = get_users_data()
-                    if 'users' not in all_users: all_users['users'] = {}
-                    all_users['users'][sender_id] = user_obj
-                    save_users_data(all_users)
-                    cost_header = f"🪙 *已扣除 {req_points} 功德积分* (剩余功德积分: {user_obj['points']})\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
-
-            result = generate_liunian_dayun(
-                ctx.get('name', '缘主'),
-                ctx['birth_info'],
-                ctx.get('gender', '男'),
-                ctx.get('lunar_date', '')
-            )
-            reply_user(msg, cost_header + result, parse_mode='Markdown')
-            return
+                    # 积分充足：根据业务规则，必须先提醒用户即将消耗积分，用户确认后才进行下一步扣费并测算
+                    pending_item = _stamp({
+                        'svc': 'liunian',
+                        'svc_name': svc_cfg.get('name', '流年大运'),
+                        'req_points': req_points,
+                        'name': ctx.get('name', '缘主'),
+                        'gender': ctx.get('gender', '男'),
+                        'date_type': ctx.get('date_type', '阳历'),
+                        'birth_info': ctx['birth_info'],
+                        'original_input': ctx.get('original_input', ctx['birth_info']),
+                        'lunar_date': ctx.get('lunar_date', ''),
+                        'sender_id': sender_id
+                    })
+                    pending_service_confirm[uid] = pending_item
+                    kb = InlineKeyboardMarkup(row_width=1)
+                    kb.add(
+                        InlineKeyboardButton(f"✅ 确认扣除 {req_points} 积分并测算", callback_data="confirm_service_deduct"),
+                        InlineKeyboardButton("❌ 取消测算 (不扣积分)", callback_data="cancel_service_deduct")
+                    )
+                    confirm_msg = (
+                        f"🔔 *【流年大运】测算积分确认*\n\n"
+                        f"已读取缘主【{ctx.get('name', '缘主')}】的生辰八字命盘档案：\n\n"
+                        f"• 本次需扣功德：*{req_points} 积分*\n"
+                        f"• 当前功德余额：*{curr_pts} 积分*\n"
+                        f"• 扣除后剩余：*{curr_pts - req_points} 积分*\n\n"
+                        f"请确认是否扣除积分并开始测算？（可点击下方按钮或直接回复「确认」/「取消」）"
+                    )
+                    reply_user(msg, confirm_msg, reply_markup=kb, parse_mode='Markdown')
+                    return
         user_service[uid] = "liunian"
         reply_user(msg, "📈 *流年大运分析*\n\n请输入：姓名 出生年月日时 性别\n例：张三 1990年5月15日 10:00 男", parse_mode='Markdown')
         return

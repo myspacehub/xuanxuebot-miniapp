@@ -1269,20 +1269,50 @@
             showToast('已安全退出管理后台');
         }
 
+        // 安全请求头构建（对 Token URI 编码，防止含有非 ASCII 字符引发 WebKit 报错）
+        function getAdminAuthHeaders(extraHeaders = {}) {
+            const token = (currentAdminToken || '').trim();
+            const safeToken = encodeURIComponent(token);
+            return {
+                'Authorization': `Bearer ${safeToken}`,
+                'X-Admin-Token': safeToken,
+                ...extraHeaders
+            };
+        }
+
+        // 安全 JSON 解析请求
+        async function fetchAdminJson(url, options = {}) {
+            try {
+                const res = await fetch(url, options);
+                const text = await res.text();
+                let json;
+                try {
+                    json = JSON.parse(text);
+                } catch (pe) {
+                    return { success: false, status: res.status, error: text.slice(0, 150) || `服务器异常 (${res.status})` };
+                }
+                if (typeof json === 'object' && json !== null) {
+                    json._httpStatus = res.status;
+                }
+                return json;
+            } catch (e) {
+                return { success: false, error: e.message || '网络请求异常' };
+            }
+        }
+
         // 验证 Token 并载入仪表盘
         async function verifyAndEnterDashboard() {
             try {
-                const res = await fetch(`${API_BASE}/api/admin/data`, {
-                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                const data = await fetchAdminJson(`${API_BASE}/api/admin/data`, {
+                    headers: getAdminAuthHeaders()
                 });
-                if (res.status === 401 || res.status === 403) {
+                if (data.status === 401 || data.status === 403 || data._httpStatus === 401 || data._httpStatus === 403) {
                     localStorage.removeItem('agy_admin_token');
                     currentAdminToken = '';
                     showLoginView();
                     showToast('登录态已失效，请重新输入管理员口令', '⚠️');
                     return;
                 }
-                const data = await res.json();
                 if (data.success) {
                     showDashboardView();
                     applySystemData(data);
@@ -1519,12 +1549,9 @@
             };
 
             try {
-                const res = await fetch(`${API_BASE}/api/admin/config/update`, {
+                const data = await fetchAdminJson(`${API_BASE}/api/admin/config/update`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({
                         siteConfig: { dailyFreeTimes, proDailyTimes, pointsPerDraw, initialUserPoints },
                         adminConfig: { ...(globalConfig.adminConfig || {}), adminTelegramIds },
@@ -1533,7 +1560,6 @@
                         paidServices
                     })
                 });
-                const data = await res.json();
                 if (data.success) {
                     globalConfig = data.config;
                     showToast('🎉 定价与规则已成功保存并实时生效！');
@@ -1687,15 +1713,11 @@
             });
 
             try {
-                const res = await fetch(`${API_BASE}/api/admin/config/update`, {
+                const data = await fetchAdminJson(`${API_BASE}/api/admin/config/update`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ starsPackages: pkgs })
                 });
-                const data = await res.json();
                 if (data.success) {
                     globalConfig = data.config;
                     showToast('🎉 全部套餐设置已保存并同步至前台！');
@@ -2199,15 +2221,11 @@
             };
 
             try {
-                const res = await fetch(`${API_BASE}/api/admin/config/update`, {
+                const data = await fetchAdminJson(`${API_BASE}/api/admin/config/update`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({ 'Content-Type': 'application/json' }),
                     body: JSON.stringify({ uiTexts })
                 });
-                const data = await res.json();
                 if (data.success) {
                     globalConfig = data.config;
                     showToast('🎉 前台文案设置已更新并在双端生效！');
@@ -2222,10 +2240,9 @@
         // 加载订单流水数据
         async function loadOrdersData() {
             try {
-                const res = await fetch(`${API_BASE}/api/admin/orders`, {
-                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                const data = await fetchAdminJson(`${API_BASE}/api/admin/orders`, {
+                    headers: getAdminAuthHeaders()
                 });
-                const data = await res.json();
                 if (data.success) {
                     globalOrders = data.orders || [];
                     const stats = data.stats || {};
