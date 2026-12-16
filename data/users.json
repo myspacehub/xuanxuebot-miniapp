@@ -1,6 +1,7 @@
 {
   "users": {
     "user_ujmirz0g": {
+      "id": "user_ujmirz0g",
       "times": 0,
       "createdAt": "2026-12-13T09:21:32.322Z",
       "lastDrawAt": "2026-12-16T05:30:25.465Z",
@@ -12,7 +13,10 @@
       "role": "user"
     },
     "user_mblwgsa7": {
+      "id": "user_mblwgsa7",
       "times": 3,
+      "points": 50,
+      "role": "user",
       "createdAt": "2026-12-13T09:32:08.294Z",
       "lastDrawAt": null
     },

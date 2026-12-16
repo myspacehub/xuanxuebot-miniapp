@@ -1373,6 +1373,15 @@
             globalConfig = data.config || {};
             globalUsers = data.users || {};
 
+            // 自动规范化所有用户档案，确保 ID 绝不为 undefined，并以字典键名为准
+            Object.entries(globalUsers).forEach(([k, u]) => {
+                if (u && typeof u === 'object') {
+                    if (!u.id || u.id === 'undefined') {
+                        u.id = k;
+                    }
+                }
+            });
+
             // 统计指标渲染
             const usersList = Object.values(globalUsers);
             const proUsersCount = usersList.filter(u => u.isPro).length;
@@ -1965,7 +1974,7 @@
                 const tr = document.createElement('tr');
                 const role = user.role || 'user';
                 const isPro = !!user.isPro;
-                const uid = String(user.id);
+                const uid = String(user.id || Object.keys(globalUsers).find(k => globalUsers[k] === user) || '');
                 const isChecked = userSelectedIds.has(uid);
 
                 tr.innerHTML = `
@@ -2050,7 +2059,12 @@
         async function deleteSingleUser(userId) {
             const user = globalUsers[userId];
             const name = user?.nickname || user?.username || userId;
-            if (!confirm(`⚠️ 确定要删除缘主【${name}】(${userId}) 吗？\n删除后该缘主所有记录将被清空，此操作不可逆！`)) {
+            const isAdmin = user?.role === 'admin';
+            const confirmPrompt = isAdmin
+                ? `⚠️ 警告：缘主【${name}】(${userId}) 具有系统管理员权限！\n确定要强制删除该管理员账号吗？删除后该账号将被移出管理员白名单，此操作不可逆！`
+                : `⚠️ 确定要删除缘主【${name}】(${userId}) 吗？\n删除后该缘主所有记录将被清空，此操作不可逆！`;
+
+            if (!confirm(confirmPrompt)) {
                 return;
             }
 
@@ -2061,7 +2075,7 @@
                     headers: getAdminAuthHeaders({
                         'Content-Type': 'application/json'
                     }),
-                    body: JSON.stringify({ userId })
+                    body: JSON.stringify({ userId, force: isAdmin })
                 });
                 if (data.success) {
                     delete globalUsers[userId];

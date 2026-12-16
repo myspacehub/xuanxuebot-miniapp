@@ -3003,13 +3003,61 @@ def get_config():
     return cfg
 
 def get_users_data():
+    data = {"users": {}, "defaultTimes": 3}
     if os.path.exists(USERS_FILE):
         try:
             with open(USERS_FILE, 'r', encoding='utf-8') as f:
-                return json.load(f)
+                data = json.load(f)
         except Exception as e:
             logger.warning(f"读取 users.json 异常: {e}")
-    return {"users": {}, "defaultTimes": 3}
+            data = {"users": {}, "defaultTimes": 3}
+
+    users = data.get('users', {})
+    to_remove = []
+    changed = False
+    for k, u in list(users.items()):
+        if not isinstance(u, dict):
+            continue
+        if not u.get('id') or u.get('id') == 'undefined':
+            u['id'] = k
+            changed = True
+        if str(k).isdigit():
+            canon_k = f"tg_{k}"
+            if canon_k in users:
+                canon_u = users[canon_k]
+                if u.get('role') == 'admin' or canon_u.get('role') == 'admin':
+                    canon_u['role'] = 'admin'
+                    canon_u['isPro'] = True
+                    canon_u['isAdmin'] = True
+                elif u.get('role') == 'pro' or canon_u.get('role') == 'pro':
+                    canon_u['role'] = 'pro'
+                    canon_u['isPro'] = True
+                canon_u['points'] = max(int(canon_u.get('points') or 0), int(u.get('points') or 0))
+                canon_u['times'] = max(int(canon_u.get('times') or 0), int(u.get('times') or 0))
+                if not canon_u.get('username') and u.get('username'):
+                    canon_u['username'] = u.get('username')
+                if not canon_u.get('nickname') and u.get('nickname'):
+                    canon_u['nickname'] = u.get('nickname')
+                canon_u['tgId'] = canon_u.get('tgId') or str(k)
+            else:
+                u['id'] = canon_k
+                u['tgId'] = str(k)
+                users[canon_k] = u
+            to_remove.append(k)
+            changed = True
+
+    for rk in to_remove:
+        users.pop(rk, None)
+
+    if changed:
+        try:
+            os.makedirs(os.path.dirname(USERS_FILE), exist_ok=True)
+            with open(USERS_FILE, 'w', encoding='utf-8') as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+        except Exception:
+            pass
+
+    return data
 
 def save_users_data(data):
     try:
@@ -3038,6 +3086,8 @@ def save_stars_orders(orders):
         logger.error(f"保存 stars_orders.json 异常: {e}")
 
 def get_or_create_user(user_id, tg_user=None):
+    if str(user_id).isdigit():
+        user_id = f"tg_{user_id}"
     data = get_users_data()
     cfg = get_config()
     today = datetime.now().strftime('%Y-%m-%d')
@@ -3265,12 +3315,13 @@ def execute_paid_service(chat_id, user_key, sender_id, pending_item):
     original_input = pending_item.get('original_input', birth_info)
     lunar_date = pending_item.get('lunar_date', '')
 
+    user_key = f"tg_{sender_id}" if str(sender_id).isdigit() else str(sender_id)
     all_users = get_users_data()
     if 'users' not in all_users:
         all_users['users'] = {}
-    user_obj = all_users['users'].get(sender_id)
+    user_obj = all_users['users'].get(user_key)
     if not user_obj:
-        user_obj = get_or_create_user(sender_id)
+        user_obj = get_or_create_user(user_key)
 
     curr_pts = user_obj.get('points', 0)
     is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
@@ -3296,7 +3347,7 @@ def execute_paid_service(chat_id, user_key, sender_id, pending_item):
 
         # 正式扣除积分并持久化保存
         user_obj['points'] = curr_pts - req_points
-        all_users['users'][sender_id] = user_obj
+        all_users['users'][user_key] = user_obj
         save_users_data(all_users)
         cost_header = f"🪙 *已扣除 {req_points} 功德积分* (剩余功德积分: {user_obj['points']})\n━━━━━━━━━━━━━━━━━━━━━━\n\n"
     else:
@@ -3367,7 +3418,8 @@ def handle_recharge_or_sign_callback(call):
         stars_recharge_cmd(call.message)
     elif call.data == 'daily_sign':
         sender_id = str(call.from_user.id if call.from_user else call.message.chat.id)
-        user_obj = get_or_create_user(sender_id, tg_user=call.from_user)
+        user_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
+        user_obj = get_or_create_user(user_key, tg_user=call.from_user)
         today_str = datetime.now().strftime("%Y-%m-%d")
         if user_obj.get('lastDailyCheckIn') == today_str:
             tb.send_message(
@@ -3382,7 +3434,7 @@ def handle_recharge_or_sign_callback(call):
             all_users = get_users_data()
             if 'users' not in all_users:
                 all_users['users'] = {}
-            all_users['users'][sender_id] = user_obj
+            all_users['users'][user_key] = user_obj
             save_users_data(all_users)
             tb.send_message(
                 call.message.chat.id,
@@ -3678,7 +3730,8 @@ def chouqian_menu_text_cmd(msg):
 @tb.message_handler(commands=['daily', 'qiandao'])
 def daily_sign_menu_text_cmd(msg):
     sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
-    user_obj = get_or_create_user(f"tg_{sender_id}", msg.from_user)
+    user_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
+    user_obj = get_or_create_user(user_key, msg.from_user)
     today_str = datetime.now().strftime('%Y-%m-%d')
     if user_obj.get('lastDailyCheckIn') == today_str:
         reply_user(msg, f"🙏 *善信今日已完成虔诚签到*\n\n您今日的祈福功德已记录在册，功德积分余额：*{user_obj.get('points', 0)} 分*。\n明日辰时可再次祈福积德！", parse_mode='Markdown')
@@ -3689,7 +3742,7 @@ def daily_sign_menu_text_cmd(msg):
         all_users = get_users_data()
         if 'users' not in all_users:
             all_users['users'] = {}
-        all_users['users'][sender_id] = user_obj
+        all_users['users'][user_key] = user_obj
         save_users_data(all_users)
         reply_user(msg, f"🎉 *每日虔诚祈福 · 签到功德圆满！*\n\n✨ 获得福报加持：*+{award} 功德积分*\n💰 当前功德总计：*{user_obj['points']} 积分*", parse_mode='Markdown')
 
@@ -3772,8 +3825,11 @@ def admin_slash_cmd(msg):
             save_config(cfg)
         is_admin = True
         u_data = get_users_data()
-        if sender_id in u_data.get('users', {}):
-            u_data['users'][sender_id]['role'] = 'admin'
+        u_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
+        if u_key in u_data.get('users', {}):
+            u_data['users'][u_key]['role'] = 'admin'
+            u_data['users'][u_key]['isAdmin'] = True
+            u_data['users'][u_key]['isPro'] = True
             save_users_data(u_data)
 
     if not is_admin:
@@ -3920,8 +3976,11 @@ def handle(msg):
                 cfg['adminConfig']['adminTelegramIds'] = admin_ids
                 save_config(cfg)
             u_data = get_users_data()
-            if sender_id in u_data.get('users', {}):
-                u_data['users'][sender_id]['role'] = 'admin'
+            u_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
+            if u_key in u_data.get('users', {}):
+                u_data['users'][u_key]['role'] = 'admin'
+                u_data['users'][u_key]['isAdmin'] = True
+                u_data['users'][u_key]['isPro'] = True
                 save_users_data(u_data)
             reply_user(msg, "🎉 *管理员口令验证通过！*\n已为您的账号赋予管理员特权。\n请发送 /admin 开启控制中心。", parse_mode='Markdown')
             return
@@ -4030,7 +4089,8 @@ def handle(msg):
                 req_points = svc_cfg.get('points', 20)
                 pro_free = svc_cfg.get('proFree', True)
                 sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
-                user_obj = get_or_create_user(sender_id, tg_user=msg.from_user)
+                user_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
+                user_obj = get_or_create_user(user_key, tg_user=msg.from_user)
                 is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
 
                 if is_pro_user and pro_free:
@@ -4132,7 +4192,8 @@ def handle(msg):
             svc_cfg = cfg.get('paidServices', {}).get('liunian', {"name": "流年大运", "points": 20, "stars": 10, "proFree": True})
             req_points = svc_cfg.get('points', 20)
             sender_id = str(msg.from_user.id if msg.from_user else msg.chat.id)
-            user_obj = get_or_create_user(sender_id, tg_user=msg.from_user)
+            user_key = f"tg_{sender_id}" if sender_id.isdigit() else sender_id
+            user_obj = get_or_create_user(user_key, tg_user=msg.from_user)
             is_pro_user = user_obj.get('isPro', False) or user_obj.get('role') == 'admin'
 
             cost_header = ""
@@ -4772,15 +4833,56 @@ if FLASK_AVAILABLE:
         uid = target_user_id or req_data.get('userId') or req_data.get('targetUserId')
         if not uid:
             return jsonify({"success": False, "error": "缺少目标缘主ID"}), 400
+        uid_str = str(uid).strip()
         data = get_users_data()
-        user = data.get('users', {}).get(uid)
+        users = data.get('users', {})
+        found_key = uid_str
+        user = users.get(found_key)
+        if not user:
+            if uid_str.startswith('tg_'):
+                raw = uid_str.replace('tg_', '')
+                if raw in users:
+                    found_key = raw
+                    user = users[raw]
+            elif uid_str.isdigit():
+                tg_k = f"tg_{uid_str}"
+                if tg_k in users:
+                    found_key = tg_k
+                    user = users[tg_k]
+
+        if not user:
+            for k, u in users.items():
+                if isinstance(u, dict) and (str(u.get('id')) == uid_str or str(u.get('tgId')) == uid_str):
+                    found_key = k
+                    user = u
+                    break
+
         if not user:
             return jsonify({"success": False, "error": "缘主不存在或已被删除"}), 404
-        if user.get('role') == 'admin':
-            return jsonify({"success": False, "error": "安全拦截：该账号为管理员，禁止删除"}), 403
-        data['users'].pop(uid, None)
+
+        cfg = get_config()
+        admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+        user_tg_id = str(user.get('tgId') or (found_key.replace('tg_', '') if found_key.startswith('tg_') else ''))
+        is_admin = user.get('role') == 'admin' or (user_tg_id and user_tg_id in admin_ids)
+        force = req_data.get('force') is True
+
+        if is_admin and not force:
+            return jsonify({"success": False, "error": "该账号为系统管理员，删除将清除其管理员身份！如需删除请在弹窗中确认强制删除。"}), 403
+
+        if user_tg_id and user_tg_id in admin_ids:
+            cfg['adminConfig']['adminTelegramIds'] = [x for x in admin_ids if x != user_tg_id]
+            save_config(cfg)
+
+        keys_to_delete = {found_key, uid_str}
+        if user_tg_id:
+            keys_to_delete.add(f"tg_{user_tg_id}")
+            keys_to_delete.add(user_tg_id)
+
+        for k in keys_to_delete:
+            users.pop(k, None)
+
         save_users_data(data)
-        return jsonify({"success": True, "message": f"缘主 [{uid}] 已删除"})
+        return jsonify({"success": True, "message": f"缘主 [{found_key}] 已成功删除", "remainingCount": len(users)})
 
     @app.route('/api/admin/users/batch-delete', methods=['POST'])
     def api_admin_users_batch_delete():

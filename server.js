@@ -174,13 +174,75 @@ function saveConfig(cfg) {
     return true;
 }
 
+function normalizeUsersData(data) {
+    if (!data || typeof data !== 'object') return { users: {}, defaultTimes: 3 };
+    if (!data.users || typeof data.users !== 'object') data.users = {};
+
+    let changed = false;
+    const toDeleteKeys = [];
+
+    for (const [key, user] of Object.entries(data.users)) {
+        if (!user || typeof user !== 'object') {
+            toDeleteKeys.push(key);
+            changed = true;
+            continue;
+        }
+
+        // 1. 保证 user.id 绝不为 undefined 或空
+        if (!user.id || user.id === 'undefined') {
+            user.id = key;
+            changed = true;
+        }
+
+        // 2. 检查纯数字键名 (Telegram 纯数字 ID，如 1757980308 -> tg_1757980308)
+        if (/^\d+$/.test(key)) {
+            const canonicalKey = `tg_${key}`;
+            const existing = data.users[canonicalKey];
+            if (existing) {
+                // 合并两个重复记录，保留更高权限与最大数值
+                if (user.role === 'admin' || existing.role === 'admin') {
+                    existing.role = 'admin';
+                    existing.isPro = true;
+                    existing.isAdmin = true;
+                } else if (user.role === 'pro' || existing.role === 'pro') {
+                    existing.role = 'pro';
+                    existing.isPro = true;
+                }
+                existing.times = Math.max(Number(existing.times) || 0, Number(user.times) || 0);
+                existing.points = Math.max(Number(existing.points) || 0, Number(user.points) || 0);
+                existing.nickname = existing.nickname || user.nickname || '';
+                existing.username = existing.username || user.username || '';
+                existing.tgId = existing.tgId || key;
+            } else {
+                user.id = canonicalKey;
+                user.tgId = key;
+                data.users[canonicalKey] = user;
+            }
+            toDeleteKeys.push(key);
+            changed = true;
+        }
+    }
+
+    for (const k of toDeleteKeys) {
+        delete data.users[k];
+    }
+
+    if (changed) {
+        try {
+            db.safeWriteJson(USERS_FILE, data);
+        } catch (e) {}
+    }
+
+    return data;
+}
+
 function getUsersData() {
-    if (cachedUsers) return cachedUsers;
+    if (cachedUsers) return normalizeUsersData(cachedUsers);
     initUsersFile();
     try {
         const content = fs.readFileSync(USERS_FILE, 'utf8');
         cachedUsers = JSON.parse(content);
-        return cachedUsers;
+        return normalizeUsersData(cachedUsers);
     } catch (e) {
         console.error('读取用户数据异常，使用兜底结构:', e.message);
         cachedUsers = { users: {}, defaultTimes: 3 };
@@ -189,8 +251,9 @@ function getUsersData() {
 }
 
 function saveUsersData(data) {
-    cachedUsers = data;
-    db.saveUsersDataToDb(data);
+    const normalized = normalizeUsersData(data);
+    cachedUsers = normalized;
+    db.saveUsersDataToDb(normalized);
 }
 
 function isUserAdmin(user, tgUser = null) {
@@ -950,10 +1013,21 @@ app.get('/api/admin/data', verifyAdminAuth, (req, res) => {
 });
 
 app.post('/api/admin/user/update', verifyAdminAuth, (req, res) => {
-    const userId = req.body?.userId || req.body?.targetUserId;
+    let userId = req.body?.userId || req.body?.targetUserId;
+    if (userId) userId = String(userId).trim();
     const updates = req.body?.updates || req.body?.updateFields || {};
     const data = getUsersData();
-    let user = data.users[userId];
+    let foundKey = userId;
+    let user = data.users[foundKey];
+    if (!user && userId) {
+        if (userId.startsWith('tg_')) {
+            const raw = userId.replace('tg_', '');
+            if (data.users[raw]) { foundKey = raw; user = data.users[raw]; }
+        } else if (/^\d+$/.test(userId)) {
+            const tgk = `tg_${userId}`;
+            if (data.users[tgk]) { foundKey = tgk; user = data.users[tgk]; }
+        }
+    }
     if (!user) {
         return res.status(404).json({ success: false, error: '用户不存在' });
     }
@@ -963,11 +1037,13 @@ app.post('/api/admin/user/update', verifyAdminAuth, (req, res) => {
     if (typeof updates.isPro === 'boolean') user.isPro = updates.isPro;
     if (updates.role && ['admin', 'pro', 'user'].includes(updates.role)) {
         user.role = updates.role;
+        user.isAdmin = (updates.role === 'admin');
+        if (updates.role === 'admin') user.isPro = true;
         // 同步维护 adminTelegramIds 白名单
         const cfg = getConfig();
         if (!cfg.adminConfig) cfg.adminConfig = { adminPassword: 'admin888', adminTelegramIds: [] };
         if (!Array.isArray(cfg.adminConfig.adminTelegramIds)) cfg.adminConfig.adminTelegramIds = [];
-        const userTgId = user.tgId ? String(user.tgId) : (userId.startsWith('tg_') ? userId.replace('tg_', '') : null);
+        const userTgId = user.tgId ? String(user.tgId) : (String(foundKey).startsWith('tg_') ? String(foundKey).replace('tg_', '') : null);
 
         if (userTgId) {
             if (updates.role === 'admin') {
@@ -990,34 +1066,87 @@ app.post('/api/admin/user/update', verifyAdminAuth, (req, res) => {
 
 // 单个删除缘主档案
 app.post(['/api/admin/user/delete', '/api/admin/user/:userId/delete'], verifyAdminAuth, async (req, res) => {
-    const targetUserId = req.params?.userId || req.body?.userId || req.body?.targetUserId;
+    let targetUserId = req.params?.userId || req.body?.userId || req.body?.targetUserId;
     if (!targetUserId) {
         return res.status(400).json({ success: false, error: '缺少目标缘主ID' });
     }
+    targetUserId = String(targetUserId).trim();
 
     const data = getUsersData();
-    const user = data.users[targetUserId];
+    let foundKey = targetUserId;
+    let user = data.users[foundKey];
+    if (!user) {
+        if (targetUserId.startsWith('tg_')) {
+            const rawId = targetUserId.replace('tg_', '');
+            if (data.users[rawId]) {
+                foundKey = rawId;
+                user = data.users[rawId];
+            }
+        } else if (/^\d+$/.test(targetUserId)) {
+            const tgKey = `tg_${targetUserId}`;
+            if (data.users[tgKey]) {
+                foundKey = tgKey;
+                user = data.users[tgKey];
+            }
+        }
+    }
+
+    // 若依然未直接找到，尝试根据 user.id 匹配（防止用户表字典键与 id 字段不一致）
+    if (!user) {
+        for (const [k, u] of Object.entries(data.users)) {
+            if (u && (String(u.id) === targetUserId || String(u.tgId) === targetUserId)) {
+                foundKey = k;
+                user = u;
+                break;
+            }
+        }
+    }
+
     if (!user) {
         return res.status(404).json({ success: false, error: '缘主不存在或已被删除' });
     }
 
-    // 安全防护：禁止删除系统管理员或白名单管理员账号
     const cfg = getConfig();
-    const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
-    const userTgId = user.tgId ? String(user.tgId) : (String(targetUserId).startsWith('tg_') ? String(targetUserId).replace('tg_', '') : null);
+    let adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+    const userTgId = user.tgId ? String(user.tgId) : (String(foundKey).startsWith('tg_') ? String(foundKey).replace('tg_', '') : null);
+    const isTargetAdmin = user.role === 'admin' || (userTgId && adminIds.includes(userTgId));
+    const force = req.body?.force === true;
 
-    if (user.role === 'admin' || (userTgId && adminIds.includes(userTgId))) {
-        return res.status(403).json({ success: false, error: '安全拦截：该账号为系统管理员，禁止直接删除！如需删除请先降级为其权限' });
+    // 安全防护：若是管理员账号且未确认强制删除，提示需要二次确认
+    if (isTargetAdmin && !force) {
+        return res.status(403).json({
+            success: false,
+            error: '该账号为系统管理员，删除将清除其管理员身份！如需删除请在弹窗中确认强制删除。'
+        });
     }
 
-    delete data.users[targetUserId];
+    // 如果目标在管理员白名单中，且被确认删除，则同步移出白名单
+    if (userTgId && adminIds.includes(userTgId)) {
+        cfg.adminConfig.adminTelegramIds = adminIds.filter(id => id !== userTgId);
+        saveConfig(cfg);
+    }
+
+    // 从内存与文件中删除该用户及其别名
+    const keysToDelete = [foundKey, targetUserId];
+    if (userTgId) {
+        keysToDelete.push(`tg_${userTgId}`);
+        keysToDelete.push(userTgId);
+    }
+    const uniqueKeys = Array.from(new Set(keysToDelete));
+
+    uniqueKeys.forEach(k => {
+        delete data.users[k];
+    });
     saveUsersData(data);
-    await db.deleteUserFromDb(targetUserId);
+
+    for (const k of uniqueKeys) {
+        await db.deleteUserFromDb(k);
+    }
 
     res.json({
         success: true,
-        message: `缘主 [${targetUserId}] 已成功删除`,
-        deletedUserId: targetUserId,
+        message: `缘主 [${foundKey}] 已成功删除`,
+        deletedUserId: foundKey,
         remainingCount: Object.keys(data.users).length
     });
 });
@@ -1032,32 +1161,65 @@ app.post('/api/admin/users/batch-delete', verifyAdminAuth, async (req, res) => {
     const data = getUsersData();
     const cfg = getConfig();
     const adminIds = (cfg?.adminConfig?.adminTelegramIds || []).map(String).filter(Boolean);
+    const force = req.body?.force === true;
 
     const deletedIds = [];
     const skippedAdmins = [];
+    const allDbKeysToDelete = [];
 
-    for (const uid of userIds) {
-        const u = data.users[uid];
+    for (const rawUid of userIds) {
+        const uid = String(rawUid).trim();
+        let foundKey = uid;
+        let u = data.users[foundKey];
+        if (!u) {
+            if (uid.startsWith('tg_')) {
+                const r = uid.replace('tg_', '');
+                if (data.users[r]) { foundKey = r; u = data.users[r]; }
+            } else if (/^\d+$/.test(uid)) {
+                const tk = `tg_${uid}`;
+                if (data.users[tk]) { foundKey = tk; u = data.users[tk]; }
+            }
+        }
         if (!u) continue;
 
-        const userTgId = u.tgId ? String(u.tgId) : (String(uid).startsWith('tg_') ? String(uid).replace('tg_', '') : null);
-        if (u.role === 'admin' || (userTgId && adminIds.includes(userTgId))) {
-            skippedAdmins.push(uid);
-            continue; // 跳过管理员，防止意外删库误伤自身
+        const userTgId = u.tgId ? String(u.tgId) : (String(foundKey).startsWith('tg_') ? String(foundKey).replace('tg_', '') : null);
+        const isTargetAdmin = u.role === 'admin' || (userTgId && adminIds.includes(userTgId));
+
+        if (isTargetAdmin && !force) {
+            skippedAdmins.push(foundKey);
+            continue;
         }
 
-        delete data.users[uid];
-        deletedIds.push(uid);
+        if (userTgId && adminIds.includes(userTgId)) {
+            cfg.adminConfig.adminTelegramIds = cfg.adminConfig.adminTelegramIds.filter(id => id !== userTgId);
+        }
+
+        const keysToDelete = [foundKey, uid];
+        if (userTgId) {
+            keysToDelete.push(`tg_${userTgId}`);
+            keysToDelete.push(userTgId);
+        }
+        keysToDelete.forEach(k => {
+            delete data.users[k];
+            allDbKeysToDelete.push(k);
+        });
+        deletedIds.push(foundKey);
     }
 
-    if (deletedIds.length > 0) {
-        saveUsersData(data);
-        await db.deleteUsersFromDb(deletedIds);
+    saveConfig(cfg);
+    saveUsersData(data);
+    if (allDbKeysToDelete.length > 0) {
+        await db.deleteUsersFromDb(Array.from(new Set(allDbKeysToDelete)));
+    }
+
+    let message = `成功删除 ${deletedIds.length} 位缘主档案`;
+    if (skippedAdmins.length > 0) {
+        message += `（已安全跳过 ${skippedAdmins.length} 个管理员账号）`;
     }
 
     res.json({
         success: true,
-        message: `批量删除完成：成功删除 ${deletedIds.length} 位缘主${skippedAdmins.length > 0 ? `，已自动安全跳过 ${skippedAdmins.length} 位管理员账号` : ''}`,
+        message,
         deletedCount: deletedIds.length,
         deletedIds,
         skippedAdmins,
@@ -1191,8 +1353,8 @@ app.post('/api/admin/db/sync', verifyAdminAuth, async (req, res) => {
         }
         const dbUsers = await db.loadUsersFromDb();
         if (dbUsers && dbUsers.users) {
-            cachedUsers = dbUsers;
-            db.safeWriteJson(USERS_FILE, dbUsers);
+            cachedUsers = normalizeUsersData(dbUsers);
+            db.safeWriteJson(USERS_FILE, cachedUsers);
         }
         const dbOrders = await db.loadOrdersFromDb();
         if (dbOrders && Array.isArray(dbOrders)) {
@@ -1770,7 +1932,7 @@ app.listen(PORT, '0.0.0.0', async () => {
             const dbCfg = await db.loadConfigFromDb();
             if (dbCfg) cachedConfig = dbCfg;
             const dbUsers = await db.loadUsersFromDb();
-            if (dbUsers && dbUsers.users) cachedUsers = dbUsers;
+            if (dbUsers && dbUsers.users) cachedUsers = normalizeUsersData(dbUsers);
             const dbOrders = await db.loadOrdersFromDb();
             if (dbOrders && Array.isArray(dbOrders)) cachedOrders = dbOrders;
             console.log(`✅ 外部数据库已就绪并载入云端数据 (${dbRes.type})`);

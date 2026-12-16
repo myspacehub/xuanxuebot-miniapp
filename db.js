@@ -245,9 +245,20 @@ async function loadUsersFromDb() {
         try {
             const res = await pool.query(`SELECT id, data FROM app_users`);
             const users = {};
+            const numericIdsToDelete = [];
             res.rows.forEach(r => {
                 users[r.id] = r.data;
+                if (/^\d+$/.test(r.id)) {
+                    numericIdsToDelete.push(r.id);
+                }
             });
+            if (numericIdsToDelete.length > 0) {
+                try {
+                    await pool.query(`DELETE FROM app_users WHERE id = ANY($1::text[])`, [numericIdsToDelete]);
+                } catch (delErr) {
+                    console.warn('[DB] 清理纯数字重复用户记录失败:', delErr.message);
+                }
+            }
             return { users };
         } catch (e) {
             console.warn('[DB] 从数据库读取用户列表失败，回退到本地缓存:', e.message);
@@ -277,6 +288,7 @@ async function saveUsersDataToDb(data) {
     if (dbConnected && pool && data && data.users) {
         try {
             for (const [uid, udata] of Object.entries(data.users)) {
+                if (/^\d+$/.test(uid)) continue; // 跳过纯数字键名，防止在云端数据库产生重复记录
                 await pool.query(
                     `INSERT INTO app_users (id, data, updated_at) VALUES ($1, $2, NOW()) 
                      ON CONFLICT (id) DO UPDATE SET data = $2, updated_at = NOW()`,
