@@ -1403,39 +1403,25 @@
                         <!-- 长按触发或快捷唤出的操作菜单 -->
                         <div id="long-press-action-sheet" class="long-press-action-sheet hidden">
                             <div class="action-sheet-title">✦ 快捷福缘操作 ✦</div>
-                            <div class="action-sheet-grid">
+                            <div class="action-sheet-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
                                 <button class="action-sheet-btn" id="sheet-sys-share-btn">
-                                    <span style="font-size: 18px;">📤</span>
+                                    <span style="font-size: 20px;">📤</span>
                                     <span>系统全途径分享</span>
                                 </button>
-                                <button class="action-sheet-btn" id="sheet-copy-img-btn">
-                                    <span style="font-size: 18px;">📋</span>
-                                    <span>复制画卷图片</span>
-                                </button>
-                                <button class="action-sheet-btn" id="sheet-tg-share-btn">
-                                    <span style="font-size: 18px;">✈️</span>
-                                    <span>发送 Telegram</span>
-                                </button>
                                 <button class="action-sheet-btn" id="sheet-save-album-btn">
-                                    <span style="font-size: 18px;">💾</span>
-                                    <span>保存高清画卷</span>
+                                    <span style="font-size: 20px;">💾</span>
+                                    <span>保存画卷到相册</span>
                                 </button>
                             </div>
                         </div>
 
-                        <!-- 多途径全渠道分享按钮组（高清对比度） -->
-                        <div class="share-modal-btn-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px;">
-                            <button class="action-btn modal-share-action-btn" id="modal-sys-share-btn" style="font-size: 13px; font-weight: 800; padding: 12px 8px; background: #059669; color: #FFFFFF; border: 2px solid #34D399; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.45);">
-                                📤 全途径分享图片
+                        <!-- 核心分享与相册保存按钮组（双列对称高清布局） -->
+                        <div class="share-modal-btn-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px;">
+                            <button class="action-btn modal-share-action-btn" id="modal-sys-share-btn" style="font-size: 14px; font-weight: 800; padding: 13px 8px; background: #059669; color: #FFFFFF; border: 2px solid #34D399; box-shadow: 0 4px 14px rgba(5, 150, 105, 0.45); border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                <span>📤</span> 全途径分享图片
                             </button>
-                            <button class="action-btn modal-share-action-btn" id="modal-tg-share-btn" style="font-size: 13px; font-weight: 800; padding: 12px 8px; background: #0284C7; color: #FFFFFF; border: 2px solid #38BDF8; box-shadow: 0 4px 14px rgba(2, 132, 199, 0.45);">
-                                ✈️ Telegram选人发送
-                            </button>
-                            <button class="action-btn modal-share-action-btn" id="modal-copy-btn" style="font-size: 13px; font-weight: 800; padding: 12px 8px; background: #7C3AED; color: #FFFFFF; border: 2px solid #A78BFA; box-shadow: 0 4px 14px rgba(124, 58, 237, 0.45);">
-                                📋 复制画卷图片
-                            </button>
-                            <button class="action-btn modal-share-action-btn" id="modal-download-btn" style="font-size: 13px; font-weight: 800; padding: 12px 8px; background: #D97706; color: #FFFFFF; border: 2px solid #FCD34D; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45);">
-                                💾 保存画卷原图
+                            <button class="action-btn modal-share-action-btn" id="modal-download-btn" style="font-size: 14px; font-weight: 800; padding: 13px 8px; background: #D97706; color: #FFFFFF; border: 2px solid #FCD34D; box-shadow: 0 4px 14px rgba(217, 119, 6, 0.45); border-radius: 12px; display: flex; align-items: center; justify-content: center; gap: 6px;">
+                                <span>💾</span> 保存画卷原图
                             </button>
                         </div>
                     </div>
@@ -1470,101 +1456,150 @@
                     }
                 } catch (e) {
                     if (e.name === "AbortError") return;
-                    console.warn("系统直接分享图片文件失败，自动复制画卷图片:", e);
+                    console.warn("系统直接分享图片文件失败，尝试降级处理:", e);
                 }
 
-                await handleCopyImg();
-            };
-
-            // 2. Telegram 原生选人分享（上传并携带画卷截图公开图片链接）
-            const handleTgShare = async () => {
-                const tg = window.Telegram?.WebApp;
-                if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred("light");
-
-                let targetShareUrl = imgDataUrl;
-
-                try {
-                    this.showLoading("正在生成画卷分享图片链接...");
-                    const upRes = await fetch(API_BASE + "/api/share/upload-scroll", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ image: imgDataUrl, title: titleStr })
-                    });
-                    const upData = await upRes.json();
-                    this.hideLoading();
-
-                    if (upData && upData.success && upData.imageUrl) {
-                        targetShareUrl = upData.imageUrl;
-                    }
-                } catch (err) {
-                    this.hideLoading();
-                    console.warn("上传画卷图失败，使用降级直链:", err);
-                }
-
-                const tgShareUrl = "https://t.me/share/url?url=" + encodeURIComponent(targetShareUrl) + "&text=" + encodeURIComponent("🧧【福缘画卷截图】" + titleStr);
-
-                if (window.Telegram?.WebApp?.openTelegramLink) {
-                    window.Telegram.WebApp.openTelegramLink(tgShareUrl);
-                } else if (window.Telegram?.WebApp?.openLink) {
-                    window.Telegram.WebApp.openLink(tgShareUrl);
-                } else {
-                    window.open(tgShareUrl, "_blank");
-                }
-                this.showToast("已唤起 Telegram 选人发送画卷截图");
-            };
-
-            // 3. 复制画卷图片到剪贴板
-            const handleCopyImg = async () => {
-                const tg = window.Telegram?.WebApp;
-                if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-
-                try {
-                    const res = await fetch(imgDataUrl);
-                    const blob = await res.blob();
-                    if (navigator.clipboard && window.ClipboardItem) {
-                        const item = new ClipboardItem({ 'image/png': blob });
-                        await navigator.clipboard.write([item]);
-                        this.showToast('✅ 画卷图片已复制到剪贴板！可直接粘贴发送给好友');
-                        return;
-                    }
-                } catch (err) {
-                    console.warn('复制图片Blob失败，降级复制文本:', err);
-                }
-
-                // 降级复制签文
+                // 降级：复制签文并提示长按保存
                 if (navigator.clipboard) {
                     await navigator.clipboard.writeText(shareText).catch(() => {});
-                    this.showToast('✅ 签诗文案已复制，图片请长按或点击保存');
+                    this.showToast('✅ 签诗文案已复制，图片可直接长按或点击保存相册');
                 } else {
-                    this.showToast('请直接长按图片进行保存或转发');
+                    this.showToast('可长按上方画卷进行保存或转发');
                 }
             };
 
-            // 4. 保存高清原图
-            const handleSaveImg = () => {
+            // 2. 保存画卷原图至手机相册 / 系统相册
+            const handleSaveImg = async () => {
                 const tg = window.Telegram?.WebApp;
                 if (tg?.HapticFeedback) tg.HapticFeedback.impactOccurred('medium');
 
-                const a = document.createElement('a');
-                a.download = `福缘画卷_${titleStr}_${Date.now()}.png`;
-                a.href = imgDataUrl;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                this.showToast('💾 已保存画卷，可在相册或下载中查看');
+                this.showLoading('正在为您保存画卷至相册...');
+
+                const fileName = `福缘画卷_${titleStr}_${Date.now()}.png`;
+
+                // 辅助函数：同步将 Base64 DataURL 转换为 Blob
+                const convertDataUrlToBlob = (dataUrl) => {
+                    try {
+                        const parts = dataUrl.split(',');
+                        const mime = (parts[0].match(/:(.*?);/) || [])[1] || 'image/png';
+                        const bstr = atob(parts[1]);
+                        let n = bstr.length;
+                        const u8arr = new Uint8Array(n);
+                        while (n--) {
+                            u8arr[n] = bstr.charCodeAt(n);
+                        }
+                        return new Blob([u8arr], { type: mime });
+                    } catch (e) {
+                        return null;
+                    }
+                };
+
+                let blob = convertDataUrlToBlob(imgDataUrl);
+                if (!blob) {
+                    try {
+                        const res = await fetch(imgDataUrl);
+                        blob = await res.blob();
+                    } catch (e) {
+                        console.warn('获取图片Blob失败:', e);
+                    }
+                }
+
+                let savedViaTg = false;
+
+                // 途径 1：Telegram WebApp 8.0+ 官方原生文件下载并保存相册接口 (downloadFile)
+                if (tg && typeof tg.downloadFile === 'function') {
+                    try {
+                        const upRes = await fetch(API_BASE + "/api/share/upload-scroll", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({ image: imgDataUrl, title: titleStr })
+                        });
+                        const upData = await upRes.json();
+                        if (upData && upData.success && upData.imageUrl) {
+                            tg.downloadFile({
+                                url: upData.imageUrl,
+                                file_name: fileName
+                            }, (accepted) => {
+                                console.log('Telegram downloadFile 响应状态:', accepted);
+                            });
+                            savedViaTg = true;
+                        }
+                    } catch (tgErr) {
+                        console.warn('Telegram downloadFile 接口调用失败，继续备用方案:', tgErr);
+                    }
+                }
+
+                // 途径 2：移动端 (尤其是 iOS Safari / Webview) 的原生存储图像桥梁：Web Share API
+                // 在 iOS 沙盒中普通 a.download 默认进入“文件 App/下载项”，通过 Web Share 的“存储图像”是直接入册的最有效官方途径
+                const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                if (blob && isIOS && !savedViaTg && navigator.share && navigator.canShare) {
+                    try {
+                        const file = new File([blob], fileName, { type: 'image/png' });
+                        if (navigator.canShare({ files: [file] })) {
+                            this.hideLoading();
+                            await navigator.share({
+                                title: '福缘画卷 · ' + titleStr,
+                                files: [file]
+                            });
+                            this.showToast('💾 已唤起保存！点击【存储图像】即可直接存入手机相册');
+                            return;
+                        }
+                    } catch (shareErr) {
+                        if (shareErr.name === 'AbortError') {
+                            this.hideLoading();
+                            return;
+                        }
+                        console.warn('Web Share 存图失败，使用锚点下载兜底:', shareErr);
+                    }
+                }
+
+                // 途径 3：Blob URL 锚点下载（Android 系统及 PC 浏览器：直接存入相册/下载目录）
+                let anchorSuccess = false;
+                if (blob) {
+                    try {
+                        const blobUrl = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.download = fileName;
+                        a.href = blobUrl;
+                        document.body.appendChild(a);
+                        a.click();
+                        setTimeout(() => {
+                            document.body.removeChild(a);
+                            URL.revokeObjectURL(blobUrl);
+                        }, 2500);
+                        anchorSuccess = true;
+                    } catch (blobErr) {
+                        console.warn('Blob URL 下载失败:', blobErr);
+                    }
+                }
+
+                // 途径 4：基础直链降级兜底
+                if (!anchorSuccess && !savedViaTg) {
+                    const a = document.createElement('a');
+                    a.download = fileName;
+                    a.href = imgDataUrl;
+                    document.body.appendChild(a);
+                    a.click();
+                    document.body.removeChild(a);
+                }
+
+                this.hideLoading();
+                if (savedViaTg) {
+                    this.showToast('💾 已触发画卷保存！请在 Telegram 提示中确认保存到相册，亦可长按画卷存储');
+                } else if (isIOS) {
+                    this.showToast('💾 画卷已触发保存！若相册未显示，可长按上方画卷选择【存储图像】直接入册');
+                } else {
+                    this.showToast('💾 画卷已成功保存至手机相册 / 下载目录！');
+                }
             };
 
             // 绑定主按钮点击事件
             modal.querySelector('#modal-sys-share-btn').onclick = handleSysShare;
-            modal.querySelector('#modal-tg-share-btn').onclick = handleTgShare;
-            modal.querySelector('#modal-copy-btn').onclick = handleCopyImg;
             modal.querySelector('#modal-download-btn').onclick = handleSaveImg;
 
             // 绑定快捷菜单点击事件
             const sheet = modal.querySelector('#long-press-action-sheet');
             modal.querySelector('#sheet-sys-share-btn').onclick = () => { sheet.classList.add('hidden'); handleSysShare(); };
-            modal.querySelector('#sheet-copy-img-btn').onclick = () => { sheet.classList.add('hidden'); handleCopyImg(); };
-            modal.querySelector('#sheet-tg-share-btn').onclick = () => { sheet.classList.add('hidden'); handleTgShare(); };
             modal.querySelector('#sheet-save-album-btn').onclick = () => { sheet.classList.add('hidden'); handleSaveImg(); };
 
             // 5. 真正的长按手势识别（触摸 & 鼠标统一，计时 500ms 判定长按）
@@ -1642,7 +1677,7 @@
             const packages = AppState.config?.starsPackages || [
                 { id: "pkg_points_50", name: "功德仙丹包", stars: 10, type: "points", points: 50, desc: "充值 50 点功德积分，尊享 5 次深度解签推演", isPro: false },
                 { id: "pkg_points_150", name: "功德无量包", stars: 25, type: "points", points: 150, desc: "超值充值 150 点功德积分，畅享命理因事深度推演", isPro: false },
-                { id: "pkg_pro_lifetime", name: "终身尊享缘主", stars: 50, type: "pro", points: 500, desc: "永久解锁全部专属签种、每日 20 次免费求签与特权标识", isPro: true }
+                { id: "pkg_pro_lifetime", name: "终身尊享缘主", stars: 50, type: "pro", points: 500, desc: "永久解锁专属签种，每日 20 次求签与尊享特权", isPro: true }
             ];
 
             listEl.innerHTML = packages.map(pkg => {
@@ -1650,7 +1685,7 @@
                 const valueBadge = isPro 
                     ? `<span class="pkg-val-badge pro-badge">👑 ${pkg.durationDays ? `+${pkg.durationDays} 天 PRO 尊享` : '终身 PRO 尊享'}${pkg.points ? ` (+${pkg.points}积分)` : ''}</span>`
                     : `<span class="pkg-val-badge points-badge">🪙 +${pkg.points || 50} 功德积分</span>`;
-                const descText = pkg.desc || pkg.description || (isPro ? '永久解锁全部专属签种、每日 20 次免费求签与特权标识' : '用于多次请示进阶法门');
+                const descText = pkg.desc || pkg.description || (isPro ? '永久解锁专属签种，每日 20 次求签与尊享特权' : '用于多次请示进阶法门');
                 return `
                     <div class="stars-package-card" data-id="${pkg.id}">
                         <div class="pkg-info-col">
