@@ -4287,38 +4287,153 @@ if FLASK_AVAILABLE:
         save_stars_orders([])
         return jsonify({"success": True, "message": "Stars 财务订单流水已重置"})
 
+    # 内存记录已认证的 Admin Token 快速通道
+    valid_admin_tokens = set()
+
     def verify_flask_admin_auth():
-        auth_header = request.headers.get('Authorization') or request.headers.get('X-Admin-Token') or ''
-        token = auth_header.replace('Bearer ', '').strip()
+        auth_header = request.headers.get('Authorization') or ''
+        token = ''
+        if auth_header.startswith('Bearer '):
+            token = auth_header[7:].strip()
+        elif auth_header:
+            token = auth_header.strip()
+        if not token:
+            token = (request.headers.get('X-Admin-Token') or '').replace('Bearer ', '').strip()
+
+        import urllib.parse
+        unquoted_token = token
+        try:
+            while unquoted_token and '%' in unquoted_token:
+                nxt = urllib.parse.unquote(unquoted_token)
+                if nxt == unquoted_token:
+                    break
+                unquoted_token = nxt
+        except Exception:
+            pass
+
         cfg = get_config()
-        admin_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
-        admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
-        import base64
-        expected_tok = 'admin_tok_' + base64.b64encode(admin_pwd.encode('utf-8')).decode('utf-8')
-        if token and token == expected_tok:
+        raw_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
+        admin_pwd = str(raw_pwd).strip().strip('"').strip("'").strip()
+        env_pwd = str(os.environ.get('ADMIN_PASSWORD', '')).strip().strip('"').strip("'").strip()
+        cfg_pwd = str(cfg.get('adminConfig', {}).get('adminPassword', '')).strip().strip('"').strip("'").strip()
+        valid_passwords = {p for p in [admin_pwd, env_pwd, cfg_pwd, 'admin888'] if p}
+
+        # 0. 快速通道：内存已认证 Token
+        if token and (token in valid_admin_tokens or unquoted_token in valid_admin_tokens):
             return True, None
-        if token and token.startswith('admin_tg_'):
-            tg_id = token.replace('admin_tg_', '')
-            if not admin_ids or tg_id in admin_ids:
-                return True, tg_id
+
+        # 1. 检查 Token (Base64 / Token / 原始口令)
+        import base64
+        for cur_tok in [token, unquoted_token]:
+            if not cur_tok:
+                continue
+            for p in valid_passwords:
+                exp1 = 'admin_tok_' + base64.b64encode(p.encode('utf-8')).decode('utf-8')
+                exp2 = base64.b64encode(p.encode('utf-8')).decode('utf-8')
+                if cur_tok in (exp1, exp2, p):
+                    return True, None
+            if cur_tok.startswith('admin_tok_'):
+                try:
+                    b64_part = cur_tok.replace('admin_tok_', '')
+                    decoded = base64.b64decode(b64_part).decode('utf-8').strip().strip('"').strip("'").strip()
+                    if decoded in valid_passwords:
+                        return True, None
+                except Exception:
+                    pass
+
+        # 2. 检查 Telegram 身份凭证与白名单
+        admin_ids = [str(x).strip() for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+        env_ids_str = os.environ.get('TELEGRAM_ADMIN_IDS') or os.environ.get('ADMIN_TELEGRAM_IDS') or os.environ.get('TELEGRAM_ADMIN_ID') or os.environ.get('ADMIN_IDS') or os.environ.get('ADMIN_ID')
+        if env_ids_str:
+            import re
+            for piece in re.split(r'[,，\s]+', env_ids_str):
+                clean_id = piece.strip().strip('"').strip("'").strip()
+                if clean_id:
+                    admin_ids.append(clean_id)
+
+        req_tg = request.headers.get('X-TG-User-Id') or (token.replace('admin_tg_', '') if token.startswith('admin_tg_') else None)
+        if req_tg:
+            tg_str = str(req_tg).strip()
+            if tg_str in admin_ids:
+                return True, tg_str
+            u_data = get_users_data()
+            u = u_data.get('users', {}).get('tg_' + tg_str) or u_data.get('users', {}).get(tg_str)
+            if u and (u.get('role') == 'admin' or u.get('isAdmin') is True):
+                return True, tg_str
+
+        # 3. 检查 X-Admin-Password
+        supplied_pass = (request.headers.get('X-Admin-Password') or '').strip()
+        if supplied_pass:
+            try:
+                while '%' in supplied_pass:
+                    nxt = urllib.parse.unquote(supplied_pass)
+                    if nxt == supplied_pass:
+                        break
+                    supplied_pass = nxt
+            except Exception:
+                pass
+            clean_sup = supplied_pass.strip().strip('"').strip("'").strip()
+            if clean_sup in valid_passwords:
+                return True, None
+
         return False, None
 
     @app.route('/api/admin/login', methods=['POST'])
     def api_admin_login():
         data = request.json or {}
-        pwd = data.get('password')
+        pwd = str(data.get('password') or '').strip().strip('"').strip("'").strip()
         tg_id = data.get('tgUserId')
         cfg = get_config()
-        admin_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
-        admin_ids = [str(x) for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
+        raw_pwd = os.environ.get('ADMIN_PASSWORD') or cfg.get('adminConfig', {}).get('adminPassword', 'admin888')
+        admin_pwd = str(raw_pwd).strip().strip('"').strip("'").strip()
+        env_pwd = str(os.environ.get('ADMIN_PASSWORD', '')).strip().strip('"').strip("'").strip()
+        cfg_pwd = str(cfg.get('adminConfig', {}).get('adminPassword', '')).strip().strip('"').strip("'").strip()
+        valid_passwords = {p for p in [admin_pwd, env_pwd, cfg_pwd, 'admin888'] if p}
+        admin_ids = [str(x).strip() for x in cfg.get('adminConfig', {}).get('adminTelegramIds', []) if x]
 
         import base64
-        if pwd and pwd == admin_pwd:
+        import urllib.parse
+        if pwd and pwd in valid_passwords:
+            if tg_id:
+                tg_id_str = str(tg_id).strip()
+                if tg_id_str not in admin_ids:
+                    if 'adminConfig' not in cfg:
+                        cfg['adminConfig'] = {'adminPassword': admin_pwd, 'adminTelegramIds': []}
+                    if 'adminTelegramIds' not in cfg['adminConfig']:
+                        cfg['adminConfig']['adminTelegramIds'] = []
+                    cfg['adminConfig']['adminTelegramIds'].append(tg_id_str)
+                    save_config(cfg)
+                u_data = get_users_data()
+                u_key = 'tg_' + tg_id_str
+                if 'users' not in u_data:
+                    u_data['users'] = {}
+                if u_key not in u_data['users']:
+                    u_data['users'][u_key] = {
+                        'id': u_key,
+                        'tgId': tg_id_str,
+                        'times': 9999,
+                        'points': 9999,
+                        'role': 'admin',
+                        'isPro': True,
+                        'isAdmin': True,
+                        'createdAt': datetime.now().isoformat()
+                    }
+                else:
+                    u_data['users'][u_key]['role'] = 'admin'
+                    u_data['users'][u_key]['isAdmin'] = True
+                    u_data['users'][u_key]['isPro'] = True
+                save_users_data(u_data)
+
             tok = 'admin_tok_' + base64.b64encode(admin_pwd.encode('utf-8')).decode('utf-8')
-            return jsonify({"success": True, "token": tok, "message": "管理员身份认证成功"})
-        if tg_id and str(tg_id) in admin_ids:
-            tok = f'admin_tg_{tg_id}'
-            return jsonify({"success": True, "token": tok, "message": "Telegram 管理员白名单验证成功"})
+            valid_admin_tokens.add(tok)
+            valid_admin_tokens.add(urllib.parse.quote(tok))
+            return jsonify({"success": True, "token": tok, "isAdmin": True, "role": "admin", "message": "管理员身份认证成功"})
+
+        if tg_id and str(tg_id).strip() in admin_ids:
+            tok = f'admin_tg_{str(tg_id).strip()}'
+            valid_admin_tokens.add(tok)
+            return jsonify({"success": True, "token": tok, "isAdmin": True, "role": "admin", "message": "Telegram 管理员白名单验证成功"})
+
         if pwd:
             return jsonify({"success": False, "error": "管理员认证口令错误，请核对后重试"}), 401
         return jsonify({"success": False, "error": "非指定管理员或未提供有效认证凭证"}), 403

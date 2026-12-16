@@ -1249,6 +1249,7 @@
                 if (data.success && data.token) {
                     currentAdminToken = data.token;
                     localStorage.setItem('agy_admin_token', currentAdminToken);
+                    localStorage.setItem('agy_admin_pwd', password);
                     errEl.classList.add('hidden');
                     showToast('🎉 管理员身份验证成功！');
                     verifyAndEnterDashboard();
@@ -1264,20 +1265,30 @@
 
         function adminLogout() {
             localStorage.removeItem('agy_admin_token');
+            localStorage.removeItem('agy_admin_pwd');
             currentAdminToken = '';
             showLoginView();
             showToast('已安全退出管理后台');
         }
 
-        // 安全请求头构建（对 Token URI 编码，防止含有非 ASCII 字符引发 WebKit 报错）
+        // 安全请求头构建（对 Token 及口令 URI 编码，防止含有非 ASCII 字符引发 WebKit 报错）
         function getAdminAuthHeaders(extraHeaders = {}) {
-            const token = (currentAdminToken || '').trim();
-            const safeToken = encodeURIComponent(token);
-            return {
-                'Authorization': `Bearer ${safeToken}`,
-                'X-Admin-Token': safeToken,
-                ...extraHeaders
-            };
+            const token = (currentAdminToken || localStorage.getItem('agy_admin_token') || '').trim();
+            const savedPwd = (localStorage.getItem('agy_admin_pwd') || localStorage.getItem('ai_chouqian_admin_pwd') || '').trim();
+            const headers = { ...extraHeaders };
+            if (token) {
+                try {
+                    const safeToken = encodeURIComponent(token);
+                    headers['Authorization'] = `Bearer ${safeToken}`;
+                    headers['X-Admin-Token'] = safeToken;
+                } catch (e) {}
+            }
+            if (savedPwd) {
+                try {
+                    headers['X-Admin-Password'] = encodeURIComponent(savedPwd);
+                } catch (e) {}
+            }
+            return headers;
         }
 
         // 安全 JSON 解析请求
@@ -1303,9 +1314,28 @@
         // 验证 Token 并载入仪表盘
         async function verifyAndEnterDashboard() {
             try {
-                const data = await fetchAdminJson(`${API_BASE}/api/admin/data`, {
+                let data = await fetchAdminJson(`${API_BASE}/api/admin/data`, {
                     headers: getAdminAuthHeaders()
                 });
+                // 智能自愈：若 Token 失效但本地有密码，静默重登一次
+                if ((!data || !data.success) && localStorage.getItem('agy_admin_pwd')) {
+                    try {
+                        const savedPwd = localStorage.getItem('agy_admin_pwd');
+                        const relogin = await fetch(`${API_BASE}/api/admin/login`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ password: savedPwd })
+                        });
+                        const reData = await relogin.json();
+                        if (reData && reData.success && reData.token) {
+                            currentAdminToken = reData.token;
+                            localStorage.setItem('agy_admin_token', currentAdminToken);
+                            data = await fetchAdminJson(`${API_BASE}/api/admin/data`, {
+                                headers: getAdminAuthHeaders()
+                            });
+                        }
+                    } catch (reErr) {}
+                }
                 if (data.status === 401 || data.status === 403 || data._httpStatus === 401 || data._httpStatus === 403) {
                     localStorage.removeItem('agy_admin_token');
                     currentAdminToken = '';
@@ -1741,7 +1771,7 @@
             showToast('正在刷新缘主档案数据...', '🔄');
             try {
                 const res = await fetch(`${API_BASE}/api/admin/data`, {
-                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                    headers: getAdminAuthHeaders()
                 });
                 const data = await res.json();
                 if (data.success && data.users) {
@@ -1990,10 +2020,9 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/user/update`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({
+                        'Content-Type': 'application/json'
+                    }),
                     body: JSON.stringify({
                         userId,
                         updates: { role, times, points, isPro }
@@ -2025,10 +2054,9 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/user/delete`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({
+                        'Content-Type': 'application/json'
+                    }),
                     body: JSON.stringify({ userId })
                 });
                 const data = await res.json();
@@ -2063,10 +2091,9 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/users/batch-delete`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({
+                        'Content-Type': 'application/json'
+                    }),
                     body: JSON.stringify({ userIds })
                 });
                 const data = await res.json();
@@ -2152,10 +2179,9 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/users/reset`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({
+                        'Content-Type': 'application/json'
+                    }),
                     body: JSON.stringify({ confirmText: 'CLEAR_USERS' })
                 });
                 const data = await res.json();
@@ -2188,10 +2214,9 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/orders/reset`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({
+                        'Content-Type': 'application/json'
+                    }),
                     body: JSON.stringify({ confirmText: 'CLEAR_ORDERS' })
                 });
                 const data = await res.json();
@@ -2287,7 +2312,7 @@
         async function loadDbStatus() {
             try {
                 const res = await fetch(`${API_BASE}/api/admin/db/status`, {
-                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                    headers: getAdminAuthHeaders()
                 });
                 const data = await res.json();
                 if (data.success && data.status) {
@@ -2340,10 +2365,9 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/db/connect`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${currentAdminToken}`
-                    },
+                    headers: getAdminAuthHeaders({
+                        'Content-Type': 'application/json'
+                    }),
                     body: JSON.stringify({ databaseUrl })
                 });
                 const data = await res.json();
@@ -2366,7 +2390,7 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/db/sync`, {
                     method: 'POST',
-                    headers: { 'Authorization': `Bearer ${currentAdminToken}` }
+                    headers: getAdminAuthHeaders()
                 });
                 const data = await res.json();
                 if (data.success) {

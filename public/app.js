@@ -26,7 +26,8 @@
         fortuneTypes: [],
         currentView: 'ring', // 'ring' | 'grid'
         config: null,
-        adminToken: localStorage.getItem('ai_chouqian_admin_token') || '',
+        adminToken: localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token') || '',
+        adminPassword: localStorage.getItem('ai_chouqian_admin_pwd') || localStorage.getItem('agy_admin_pwd') || '',
         pendingProType: null,
         usePointsForCurrentDraw: false
     };
@@ -281,16 +282,26 @@
         // 管理员 API 鉴权头构建
         getAdminHeaders() {
             const token = (AppState.adminToken || localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token') || '').trim();
+            const adminPwd = (AppState.adminPassword || localStorage.getItem('ai_chouqian_admin_pwd') || localStorage.getItem('agy_admin_pwd') || '').trim();
             const tgUser = getTelegramUser();
             const headers = { 'Content-Type': 'application/json' };
             if (token) {
                 // 安全编码 Header，严禁非 ASCII / 控制字符直接放入 HTTP 请求头引发 WebKit 抛出 "The string did not match the expected pattern."
-                const safeToken = encodeURIComponent(token);
-                headers['Authorization'] = `Bearer ${safeToken}`;
-                headers['X-Admin-Token'] = safeToken;
+                try {
+                    const safeToken = encodeURIComponent(token);
+                    headers['Authorization'] = `Bearer ${safeToken}`;
+                    headers['X-Admin-Token'] = safeToken;
+                } catch (e) {}
             }
-            if (tgUser?.id) {
-                headers['X-TG-User-Id'] = String(tgUser.id);
+            if (adminPwd) {
+                try {
+                    headers['X-Admin-Password'] = encodeURIComponent(adminPwd);
+                } catch (e) {}
+            }
+            if (tgUser && tgUser.id != null) {
+                try {
+                    headers['X-TG-User-Id'] = encodeURIComponent(String(tgUser.id).trim());
+                } catch (e) {}
             }
             return headers;
         },
@@ -1786,6 +1797,10 @@
 
             // 优先恢复有效管理员凭证与状态
             const savedToken = localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token');
+            const savedPwd = localStorage.getItem('ai_chouqian_admin_pwd') || localStorage.getItem('agy_admin_pwd');
+            if (savedPwd && !AppState.adminPassword) {
+                AppState.adminPassword = savedPwd;
+            }
             if (savedToken && !AppState.adminToken) {
                 AppState.adminToken = savedToken;
                 AppState.isAdmin = true;
@@ -1824,7 +1839,25 @@
 
         async loadAdminDashboard() {
             UI.showLoading('正在加载管理员后台数据...');
-            const data = await API.getAdminData();
+            let data = await API.getAdminData();
+
+            // 智能自愈机制：若凭证因服务端重启或轮转失效，只要保留有效口令，自动静默重新鉴权
+            if (!data || !data.success) {
+                const pwd = (AppState.adminPassword || localStorage.getItem('ai_chouqian_admin_pwd') || localStorage.getItem('agy_admin_pwd') || '').trim();
+                if (pwd) {
+                    try {
+                        const relogin = await API.adminLogin(pwd);
+                        if (relogin && relogin.success && relogin.token) {
+                            AppState.adminToken = relogin.token;
+                            localStorage.setItem('ai_chouqian_admin_token', relogin.token);
+                            localStorage.setItem('agy_admin_token', relogin.token);
+                            data = await API.getAdminData();
+                        }
+                    } catch (reErr) {
+                        console.warn('[Admin Auto-Healing] 静默重新鉴权跳过:', reErr);
+                    }
+                }
+            }
             UI.hideLoading();
 
             if (!data || !data.success) {
@@ -2600,11 +2633,14 @@
                 const res = await API.adminLogin(pwd);
                 if (res.success && res.token) {
                     AppState.adminToken = res.token;
+                    AppState.adminPassword = pwd;
                     AppState.isAdmin = true;
                     AppState.userRole = 'admin';
                     AppState.isPro = true;
                     localStorage.setItem('ai_chouqian_admin_token', res.token);
                     localStorage.setItem('agy_admin_token', res.token);
+                    localStorage.setItem('ai_chouqian_admin_pwd', pwd);
+                    localStorage.setItem('agy_admin_pwd', pwd);
                     if (errText) errText.textContent = '';
                     if (pwdInput) pwdInput.value = '';
                     updateQuotaDisplay();
