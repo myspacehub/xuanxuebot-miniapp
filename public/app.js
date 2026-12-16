@@ -989,13 +989,13 @@
                     if (rect) window.FX.burstGold(rect.left + rect.width / 2, rect.top + rect.height / 2, 35);
                 }
 
-                // 需求：出签后展示时间延长5秒（总共展示约 5.5 秒，配以动态倒计时横幅与即刻进入按钮）
+                // 需求：出签后展示时间延长2秒（总共展示约 2.5 秒，配以动态倒计时横幅与即刻进入按钮）
                 const countdownBanner = document.getElementById('stick-countdown-banner');
                 const countdownSec = document.getElementById('countdown-sec');
                 const skipCountdownBtn = document.getElementById('btn-skip-countdown');
                 if (countdownBanner) countdownBanner.classList.remove('hidden');
 
-                let remainingSec = 5;
+                let remainingSec = 2;
                 if (countdownSec) countdownSec.textContent = remainingSec;
 
                 let countdownDone = false;
