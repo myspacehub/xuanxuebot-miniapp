@@ -543,6 +543,36 @@
         </div>
     </div>
 
+    <!-- 🪙 功德积分扣除二次确认模态框 -->
+    <div id="points-confirm-modal" class="custom-modal-overlay hidden">
+        <div class="custom-modal-dialog points-confirm-dialog">
+            <div class="custom-modal-header">
+                <h3 id="points-confirm-modal-title">🪙 功德消耗确认</h3>
+                <button class="modal-close-btn" id="points-confirm-close" aria-label="关闭">✕</button>
+            </div>
+            <div class="custom-modal-body text-center">
+                <div class="points-confirm-icon">☯️</div>
+                <h4 id="points-confirm-action-title">求签请示</h4>
+                <div class="points-confirm-cost-box">
+                    <div class="points-cost-row">
+                        <span class="cost-label">本次扣除功德：</span>
+                        <span class="cost-value" id="points-confirm-cost">-10 积分</span>
+                    </div>
+                    <div class="points-balance-row">
+                        <span class="balance-label">当前剩余：<b id="points-confirm-current">50</b> 积分</span>
+                        <span class="arrow-sep">➔</span>
+                        <span class="balance-after">扣除后：<b id="points-confirm-after">40</b> 积分</span>
+                    </div>
+                </div>
+                <p id="points-confirm-desc" class="points-confirm-desc">本次操作需要消耗功德积分，是否确认继续？</p>
+                <div class="points-confirm-actions">
+                    <button type="button" id="points-confirm-cancel-btn" class="action-btn secondary-btn">取消</button>
+                    <button type="button" id="points-confirm-ok-btn" class="action-btn points-confirm-primary-btn">确认扣除并继续</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ⚙️ 全功能管理员控制台模态框 -->
     <div id="admin-modal" class="custom-modal-overlay hidden">
         <div class="custom-modal-dialog admin-dialog">

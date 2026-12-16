@@ -1888,10 +1888,11 @@ body {
     border-radius: 22px;
     width: 100%;
     max-width: 440px;
+    box-sizing: border-box;
     max-height: calc(100vh - 84px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
     box-shadow: 0 20px 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 158, 11, 0.15);
-    padding: 22px;
+    padding: 20px 18px;
     position: relative;
     color: #E2E8F0;
     animation: modalPop 0.3s cubic-bezier(0.16, 1, 0.3, 1);
@@ -1966,29 +1967,35 @@ body {
 
 /* Stars 套餐卡片 */
 /* ==========================================================
-   ⭐ 极度酷炫 Telegram Stars 功德充值与订阅卡片
+   ⭐ 极度酷炫 Telegram Stars 功德充值与订阅卡片 (像素级对齐)
    ========================================================== */
 .stars-packages-list {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    margin-top: 16px;
+    gap: 12px;
+    margin-top: 14px;
+    width: 100%;
+    box-sizing: border-box;
 }
 
 .stars-package-card {
     position: relative;
-    background: linear-gradient(135deg, rgba(32, 20, 48, 0.92) 0%, rgba(20, 14, 30, 0.95) 100%);
+    background: linear-gradient(135deg, rgba(32, 20, 48, 0.94) 0%, rgba(20, 14, 30, 0.96) 100%);
     border: 1.5px solid rgba(245, 158, 11, 0.35);
     border-radius: 18px;
-    padding: 16px 18px;
+    padding: 12px 14px;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 84px;
+    box-sizing: border-box;
     cursor: pointer;
     overflow: hidden;
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
-    box-shadow: 0 8px 26px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(254, 240, 138, 0.12);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(254, 240, 138, 0.12);
     transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.25s, box-shadow 0.25s;
 }
 
@@ -2007,7 +2014,7 @@ body {
 
 .stars-package-card:hover {
     border-color: #F59E0B;
-    transform: translateY(-3px) scale(1.015);
+    transform: translateY(-2px) scale(1.01);
     box-shadow: 0 12px 32px rgba(245, 158, 11, 0.35), inset 0 1px 1px rgba(255, 255, 255, 0.2);
 }
 
@@ -2016,79 +2023,106 @@ body {
 }
 
 .pkg-info-col {
+    flex: 1 1 auto;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
+    box-sizing: border-box;
 }
 
-.pkg-title {
-    font-size: 15.5px;
-    font-weight: 800;
-    color: #FFFBEB;
+.pkg-name-row {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    letter-spacing: 0.5px;
+}
+
+.pkg-name {
+    font-size: 15px;
+    font-weight: 800;
+    color: #FFFBEB;
+    letter-spacing: 0.3px;
+    line-height: 1.25;
+}
+
+.pkg-badge-row {
+    display: flex;
+    align-items: center;
+    margin: 1px 0;
 }
 
 .pkg-val-badge {
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 800;
-    padding: 2px 8px;
-    border-radius: 20px;
+    padding: 2.5px 8px;
+    border-radius: 12px;
     display: inline-flex;
     align-items: center;
     white-space: nowrap;
+    line-height: 1.2;
 }
 
 .pkg-val-badge.pro-badge {
-    background: linear-gradient(135deg, rgba(129, 140, 248, 0.25), rgba(79, 70, 229, 0.35));
+    background: linear-gradient(135deg, rgba(129, 140, 248, 0.28), rgba(79, 70, 229, 0.38));
     border: 1px solid #818CF8;
     color: #C7D2FE;
     box-shadow: 0 2px 8px rgba(129, 140, 248, 0.25);
 }
 
 .pkg-val-badge.points-badge {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.2), rgba(217, 119, 6, 0.3));
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.22), rgba(217, 119, 6, 0.32));
     border: 1px solid #F59E0B;
     color: #FEF08A;
     box-shadow: 0 2px 8px rgba(245, 158, 11, 0.25);
 }
 
 .pkg-desc {
-    font-size: 12px;
+    font-size: 11px;
     color: #CBD5E1;
-    line-height: 1.4;
+    line-height: 1.35;
+    word-break: break-word;
 }
 
 .pkg-action-col {
+    flex: 0 0 106px;
+    width: 106px;
     display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 4px;
+    justify-content: flex-end;
+    align-items: center;
+    box-sizing: border-box;
 }
 
 .pkg-buy-btn {
     position: relative;
+    width: 106px;
+    height: 40px;
+    min-width: 106px;
+    max-width: 106px;
+    box-sizing: border-box;
     background: linear-gradient(135deg, #F59E0B 0%, #D97706 50%, #B45309 100%);
     color: #1E1005;
     font-weight: 900;
-    font-size: 13.5px;
-    letter-spacing: 0.5px;
+    font-size: 14px;
+    letter-spacing: 0.2px;
     border: 1.5px solid #FEF08A;
-    padding: 8px 18px;
-    border-radius: 14px;
+    border-radius: 20px;
     white-space: nowrap;
     cursor: pointer;
-    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.4);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
     overflow: hidden;
     user-select: none;
     transition: transform 0.15s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.pkg-price-text {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    text-align: center;
 }
 
 .pkg-buy-btn:hover {
@@ -2118,6 +2152,119 @@ body {
 
 @keyframes btnSpin {
     to { transform: rotate(360deg); }
+}
+
+/* ==========================================================
+   🪙 功德积分二次确认弹窗 (东方玄学国潮极简质感)
+   ========================================================== */
+.points-confirm-dialog {
+    max-width: 380px;
+    background: linear-gradient(145deg, #181124 0%, #0E0A16 100%);
+    border: 1.5px solid rgba(245, 158, 11, 0.45);
+    border-radius: 20px;
+    padding: 22px 20px 20px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85), 0 0 35px rgba(245, 158, 11, 0.2);
+    text-align: center;
+}
+
+.points-confirm-icon {
+    font-size: 40px;
+    margin-bottom: 8px;
+    filter: drop-shadow(0 0 16px rgba(245, 158, 11, 0.6));
+    animation: pulseIcon 2s ease-in-out infinite;
+}
+
+@keyframes pulseIcon {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+}
+
+#points-confirm-action-title {
+    font-size: 18px;
+    font-weight: 800;
+    color: #FFFBEB;
+    margin-bottom: 14px;
+    letter-spacing: 0.5px;
+}
+
+.points-confirm-cost-box {
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(245, 158, 11, 0.25);
+    border-radius: 14px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.points-cost-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+    padding-bottom: 8px;
+}
+
+.cost-label {
+    font-size: 13.5px;
+    color: #E2E8F0;
+    font-weight: 600;
+}
+
+.cost-value {
+    font-size: 16px;
+    font-weight: 800;
+    color: #F59E0B;
+    text-shadow: 0 0 8px rgba(245, 158, 11, 0.4);
+}
+
+.points-balance-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #94A3B8;
+}
+
+.points-balance-row b {
+    color: #FEF08A;
+    font-weight: 700;
+}
+
+.arrow-sep {
+    color: rgba(255, 255, 255, 0.3);
+    font-size: 11px;
+}
+
+.points-confirm-desc {
+    font-size: 12px;
+    color: #94A3B8;
+    line-height: 1.5;
+    margin-bottom: 18px;
+}
+
+.points-confirm-actions {
+    display: flex;
+    gap: 12px;
+}
+
+.points-confirm-primary-btn {
+    flex: 1.4;
+    background: linear-gradient(135deg, #F59E0B 0%, #D97706 100%);
+    border: 1.5px solid #FEF08A;
+    color: #1A0E04;
+    font-size: 14px;
+    font-weight: 800;
+    border-radius: 12px;
+    padding: 11px 16px;
+    box-shadow: 0 4px 16px rgba(245, 158, 11, 0.45);
+    cursor: pointer;
+    transition: transform 0.15s, filter 0.15s;
+}
+
+.points-confirm-primary-btn:active {
+    transform: scale(0.96);
 }
 
 /* 订单状态标签 */

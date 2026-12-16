@@ -812,11 +812,26 @@ class TelegramBotManager {
                     reply_markup: { inline_keyboard: keyboard }
                 });
                 return;
+            } else {
+                // 积分充足：根据业务规则严格先提醒用户、用户点击确认后才扣除积分并起签
+                const text = `🎋 <b>今日免费求签福报已满</b>\n\n` +
+                    `善信您好，今日免费求签次数已用尽（剩余 0 次）。\n` +
+                    `本次请示【${canonical.name}】需要消耗 <b>${pointsPerDraw} 点功德积分</b>。\n\n` +
+                    `• 当前剩余功德：<b>${user.points || 0} 积分</b>\n` +
+                    `• 扣除后剩余：<b>${Math.max(0, (user.points || 0) - pointsPerDraw)} 积分</b>\n\n` +
+                    `请点击下方按钮确认扣除积分并摇签：`;
+
+                const keyboard = [
+                    [{ text: `✨ 确认扣除 ${pointsPerDraw} 积分起签`, callback_data: `confirm_draw_${typeKey}_points` }],
+                    [{ text: '⭐️ 开通 PRO 每日免费求签', callback_data: 'menu_buy' }],
+                    [{ text: '❌ 取消', callback_data: 'menu_draw' }]
+                ];
+                await this.sendMessage(chatId, text, {
+                    reply_markup: { inline_keyboard: keyboard }
+                });
+                return;
             }
         }
-
-        // 3. 执行抽取签木
-        await this.performStickDraw(chatId, user, typeKey, false);
     }
 
     /**

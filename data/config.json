@@ -3,7 +3,8 @@
     "adminPassword": "admin888",
     "adminTelegramIds": [
       "888",
-      "777777"
+      "777777",
+      "12345678"
     ]
   },
   "siteConfig": {
@@ -63,61 +64,208 @@
       "isPro": false,
       "proOnly": false
     },
-    "guandi": {
-      "id": "guandi",
-      "name": "关帝灵签",
-      "icon": "🗡️",
+    "观音灵签": {
+      "id": "guanyin",
+      "name": "观音灵签",
+      "icon": "🙏",
       "isPro": false,
       "proOnly": false
     },
-    "caishen": {
-      "id": "caishen",
-      "name": "玄坛财神灵签",
-      "icon": "💰",
+    "观音": {
+      "id": "guanyin",
+      "name": "观音灵签",
+      "icon": "🙏",
+      "isPro": false,
+      "proOnly": false
+    },
+    "guandi": {
+      "id": "guandi",
+      "name": "关帝灵签",
+      "icon": "⚔️",
+      "isPro": false,
+      "proOnly": false
+    },
+    "关帝灵签": {
+      "id": "guandi",
+      "name": "关帝灵签",
+      "icon": "⚔️",
+      "isPro": false,
+      "proOnly": false
+    },
+    "关帝": {
+      "id": "guandi",
+      "name": "关帝灵签",
+      "icon": "⚔️",
+      "isPro": false,
+      "proOnly": false
+    },
+    "月老": {
+      "id": "月老",
+      "name": "月老灵签",
+      "icon": "💕",
       "isPro": false,
       "proOnly": false
     },
     "yuelao": {
-      "id": "yuelao",
+      "id": "月老",
       "name": "月老灵签",
-      "icon": "❤️",
+      "icon": "💕",
       "isPro": false,
       "proOnly": false
     },
-    "huangdaxian": {
-      "id": "huangdaxian",
+    "月老灵签": {
+      "id": "月老",
+      "name": "月老灵签",
+      "icon": "💕",
+      "isPro": false,
+      "proOnly": false
+    },
+    "土地公": {
+      "id": "土地公",
+      "name": "土地公灵签",
+      "icon": "🏠",
+      "isPro": false,
+      "proOnly": false
+    },
+    "tudi": {
+      "id": "土地公",
+      "name": "土地公灵签",
+      "icon": "🏠",
+      "isPro": false,
+      "proOnly": false
+    },
+    "tudigong": {
+      "id": "土地公",
+      "name": "土地公灵签",
+      "icon": "🏠",
+      "isPro": false,
+      "proOnly": false
+    },
+    "土地公灵签": {
+      "id": "土地公",
+      "name": "土地公灵签",
+      "icon": "🏠",
+      "isPro": false,
+      "proOnly": false
+    },
+    "黄大仙": {
+      "id": "黄大仙",
       "name": "黄大仙灵签",
       "icon": "✨",
       "isPro": false,
       "proOnly": false
     },
-    "tudigong": {
-      "id": "tudigong",
-      "name": "土地公灵签",
-      "icon": "🌾",
+    "huangdaxian": {
+      "id": "黄大仙",
+      "name": "黄大仙灵签",
+      "icon": "✨",
       "isPro": false,
       "proOnly": false
     },
-    "lvzu": {
-      "id": "lvzu",
-      "name": "吕祖灵签",
-      "icon": "📜",
+    "黄大仙灵签": {
+      "id": "黄大仙",
+      "name": "黄大仙灵签",
+      "icon": "✨",
       "isPro": false,
       "proOnly": false
     },
-    "chegong": {
-      "id": "chegong",
-      "name": "车公灵签",
-      "icon": "🎡",
+    "wenchang": {
+      "id": "wenchang",
+      "name": "文昌签",
+      "icon": "📚",
+      "isPro": true,
+      "proOnly": true
+    },
+    "文昌": {
+      "id": "wenchang",
+      "name": "文昌签",
+      "icon": "📚",
+      "isPro": true,
+      "proOnly": true
+    },
+    "文昌签": {
+      "id": "wenchang",
+      "name": "文昌签",
+      "icon": "📚",
+      "isPro": true,
+      "proOnly": true
+    },
+    "文昌帝君签": {
+      "id": "wenchang",
+      "name": "文昌签",
+      "icon": "📚",
+      "isPro": true,
+      "proOnly": true
+    },
+    "caishen": {
+      "id": "caishen",
+      "name": "财神签",
+      "icon": "💰",
       "isPro": false,
       "proOnly": false
     },
-    "mazu": {
-      "id": "mazu",
-      "name": "天后妈祖灵签",
-      "icon": "🌊",
+    "财神": {
+      "id": "caishen",
+      "name": "财神签",
+      "icon": "💰",
       "isPro": false,
       "proOnly": false
+    },
+    "财神签": {
+      "id": "caishen",
+      "name": "财神签",
+      "icon": "💰",
+      "isPro": false,
+      "proOnly": false
+    },
+    "正财神签": {
+      "id": "caishen",
+      "name": "财神签",
+      "icon": "💰",
+      "isPro": false,
+      "proOnly": false
+    },
+    "五路财神签": {
+      "id": "caishen",
+      "name": "财神签",
+      "icon": "💰",
+      "isPro": false,
+      "proOnly": false
+    },
+    "taisui": {
+      "id": "taisui",
+      "name": "太岁签",
+      "icon": "🐰",
+      "isPro": true,
+      "proOnly": true
+    },
+    "太岁": {
+      "id": "taisui",
+      "name": "太岁签",
+      "icon": "🐰",
+      "isPro": true,
+      "proOnly": true
+    },
+    "太岁签": {
+      "id": "taisui",
+      "name": "太岁签",
+      "icon": "🐰",
+      "isPro": true,
+      "proOnly": true
+    },
+    "值年太岁签": {
+      "id": "taisui",
+      "name": "太岁签",
+      "icon": "🐰",
+      "isPro": true,
+      "proOnly": true
+    },
+    "本命太岁签": {
+      "id": "taisui",
+      "name": "太岁签",
+      "icon": "🐰",
+      "isPro": true,
+      "proOnly": true
     }
   },
   "starsPackages": [

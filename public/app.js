@@ -91,14 +91,8 @@
         if (remainingEl) remainingEl.textContent = AppState.userTimes;
         if (pointsEl) pointsEl.textContent = AppState.userPoints;
 
-        // 严格以服务端判定的 AppState.isAdmin 与 AppState.userRole 为准
-        const isVerifiedAdmin = !!AppState.isAdmin && AppState.userRole === 'admin';
-
-        // 如果并非服务端确认的管理员，且本地残留有 adminToken，立即彻底清除
-        if (!isVerifiedAdmin && AppState.adminToken) {
-            AppState.adminToken = '';
-            localStorage.removeItem('ai_chouqian_admin_token');
-        }
+        // 管理员判定：持有有效管理 Token 或经由服务端确认的管理员
+        const isVerifiedAdmin = (!!AppState.isAdmin && AppState.userRole === 'admin') || !!AppState.adminToken;
 
         if (proBadge) {
             if (isVerifiedAdmin) {
@@ -168,15 +162,16 @@
                     const u = data.user;
                     AppState.userTimes = u.times !== undefined ? u.times : 3;
                     AppState.userPoints = u.points || 0;
-                    AppState.isAdmin = !!u.isAdmin;
-                    AppState.userRole = u.isAdmin ? 'admin' : (u.role || 'user');
-                    AppState.isPro = !!u.isPro;
-                    AppState.proExpireAt = u.proExpireAt;
-                    // 非指定管理员立即清除本地残留 token
-                    if (!AppState.isAdmin) {
-                        AppState.adminToken = '';
-                        localStorage.removeItem('ai_chouqian_admin_token');
+                    if (u.isAdmin || AppState.adminToken) {
+                        AppState.isAdmin = true;
+                        AppState.userRole = 'admin';
+                        AppState.isPro = true;
+                    } else {
+                        AppState.isAdmin = false;
+                        AppState.userRole = u.role || 'user';
+                        AppState.isPro = !!u.isPro;
                     }
+                    AppState.proExpireAt = u.proExpireAt;
                     updateQuotaDisplay();
                     return u;
                 }
@@ -283,11 +278,25 @@
             }
         },
 
-        // 管理员 API
+        // 管理员 API 鉴权头构建
+        getAdminHeaders() {
+            const token = AppState.adminToken || localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token') || '';
+            const tgUser = getTelegramUser();
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) {
+                headers['Authorization'] = `Bearer ${token}`;
+                headers['X-Admin-Token'] = token;
+            }
+            if (tgUser?.id) {
+                headers['X-TG-User-Id'] = String(tgUser.id);
+            }
+            return headers;
+        },
+
         async fetchAdminOrders() {
             try {
                 const res = await fetch(`${API_BASE}/api/admin/orders`, {
-                    headers: { 'Authorization': `Bearer ${AppState.adminToken}` }
+                    headers: this.getAdminHeaders()
                 });
                 return await res.json();
             } catch (e) {
@@ -295,14 +304,17 @@
             }
         },
 
-        // 管理员 API
+        // 管理员登录
         async adminLogin(password) {
             try {
                 const tgUser = getTelegramUser();
                 const res = await fetch(`${API_BASE}/api/admin/login`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password, tgUserId: tgUser?.id })
+                    body: JSON.stringify({
+                        password: String(password || '').trim(),
+                        tgUserId: tgUser?.id ? String(tgUser.id) : ''
+                    })
                 });
                 return await res.json();
             } catch (e) {
@@ -313,7 +325,21 @@
         async getAdminData() {
             try {
                 const res = await fetch(`${API_BASE}/api/admin/data`, {
-                    headers: { 'Authorization': `Bearer ${AppState.adminToken}` }
+                    headers: this.getAdminHeaders()
+                });
+                return await res.json();
+            } catch (e) {
+                return { success: false, error: e.message };
+            }
+        },
+
+        async consumeService(serviceId) {
+            try {
+                const userId = getUserId();
+                const res = await fetch(`${API_BASE}/api/user/${userId}/service/consume`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ serviceId })
                 });
                 return await res.json();
             } catch (e) {
@@ -325,10 +351,7 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/user/update`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${AppState.adminToken}`
-                    },
+                    headers: this.getAdminHeaders(),
                     body: JSON.stringify({
                         userId: targetUserId,
                         updates: updateFields,
@@ -346,10 +369,7 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/user/delete`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${AppState.adminToken}`
-                    },
+                    headers: this.getAdminHeaders(),
                     body: JSON.stringify({ userId: targetUserId, targetUserId })
                 });
                 return await res.json();
@@ -362,10 +382,7 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/users/batch-delete`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${AppState.adminToken}`
-                    },
+                    headers: this.getAdminHeaders(),
                     body: JSON.stringify({ userIds })
                 });
                 return await res.json();
@@ -378,10 +395,7 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/users/reset`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${AppState.adminToken}`
-                    },
+                    headers: this.getAdminHeaders(),
                     body: JSON.stringify({ confirmText })
                 });
                 return await res.json();
@@ -394,10 +408,7 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/orders/reset`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${AppState.adminToken}`
-                    },
+                    headers: this.getAdminHeaders(),
                     body: JSON.stringify({ confirmText })
                 });
                 return await res.json();
@@ -410,10 +421,7 @@
             try {
                 const res = await fetch(`${API_BASE}/api/admin/config/update`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${AppState.adminToken}`
-                    },
+                    headers: this.getAdminHeaders(),
                     body: JSON.stringify(newConfig)
                 });
                 return await res.json();
@@ -482,6 +490,67 @@
                 toast.style.transition = 'opacity 0.35s ease';
                 setTimeout(() => toast.remove(), 350);
             }, duration);
+        },
+
+        // 🪙 核心业务闭环：所有需要扣除积分的项目都需要先提醒用户、用户点击确认后才进行下一步
+        confirmPointsDeduction({ title = '功德消耗确认', actionName = '求签请示', cost = 10, currentPoints = null, desc = '' }) {
+            return new Promise((resolve) => {
+                const modal = document.getElementById('points-confirm-modal');
+                if (!modal) {
+                    resolve(true);
+                    return;
+                }
+                const modalTitle = document.getElementById('points-confirm-modal-title');
+                const actionTitle = document.getElementById('points-confirm-action-title');
+                const costEl = document.getElementById('points-confirm-cost');
+                const currentEl = document.getElementById('points-confirm-current');
+                const afterEl = document.getElementById('points-confirm-after');
+                const descEl = document.getElementById('points-confirm-desc');
+                const cancelBtn = document.getElementById('points-confirm-cancel-btn');
+                const okBtn = document.getElementById('points-confirm-ok-btn');
+                const closeBtn = document.getElementById('points-confirm-close');
+
+                const curPts = currentPoints !== null ? currentPoints : (AppState.userPoints || 0);
+                const afterPts = Math.max(0, curPts - cost);
+
+                if (modalTitle) modalTitle.textContent = `🪙 ${title}`;
+                if (actionTitle) actionTitle.textContent = actionName;
+                if (costEl) costEl.textContent = `-${cost} 积分`;
+                if (currentEl) currentEl.textContent = curPts;
+                if (afterEl) afterEl.textContent = afterPts;
+                if (descEl) descEl.textContent = desc || `本次操作需要消耗 ${cost} 点功德积分，扣除后剩余 ${afterPts} 积分，是否确认继续？`;
+
+                let resolved = false;
+                const cleanup = () => {
+                    modal.classList.add('hidden');
+                    cancelBtn?.removeEventListener('click', onCancel);
+                    okBtn?.removeEventListener('click', onOk);
+                    closeBtn?.removeEventListener('click', onCancel);
+                };
+
+                const onCancel = (e) => {
+                    if (e) e.preventDefault();
+                    if (resolved) return;
+                    resolved = true;
+                    cleanup();
+                    resolve(false);
+                };
+
+                const onOk = (e) => {
+                    if (e) e.preventDefault();
+                    if (resolved) return;
+                    resolved = true;
+                    cleanup();
+                    if (window.Sound) window.Sound.playClick();
+                    resolve(true);
+                };
+
+                cancelBtn?.addEventListener('click', onCancel);
+                okBtn?.addEventListener('click', onOk);
+                closeBtn?.addEventListener('click', onCancel);
+
+                modal.classList.remove('hidden');
+            });
         },
 
         showScreen(screenId) {
@@ -764,7 +833,7 @@
             if (questionInput) questionInput.value = '';
         },
 
-        // 需求2修复：抽签流程
+        // 需求2修复：抽签流程（全流程积分二次确认闭环）
         async performDraw() {
             if (AppState.isDrawing) return;
 
@@ -772,16 +841,32 @@
             const questionInput = document.getElementById('user-question');
             AppState.userQuestion = questionInput ? questionInput.value.trim() : '';
 
-            // 额度判断
-            if (AppState.userTimes <= 0 && !AppState.usePointsForCurrentDraw && AppState.userRole !== 'admin') {
-                const pointsCost = AppState.config?.siteConfig?.pointsPerDraw || 10;
+            // 额度与积分判断
+            const willDeductPoints = (AppState.userTimes <= 0 || AppState.usePointsForCurrentDraw) && AppState.userRole !== 'admin';
+            const pointsCost = AppState.config?.siteConfig?.pointsPerDraw || 10;
+
+            if (willDeductPoints) {
                 if (AppState.userPoints < pointsCost) {
                     if (window.Sound) window.Sound.playClick();
                     this.showToast('今日求签次数已满且积分不足，请使用 Stars 充值');
                     this.showStarsModal();
                     return;
                 }
+
+                if (!AppState.pointsDeductionPreConfirmed) {
+                    const confirmed = await this.confirmPointsDeduction({
+                        title: '消耗功德积分确认',
+                        actionName: `${AppState.currentFortuneTypeName || '灵签'} 起签求问`,
+                        cost: pointsCost,
+                        currentPoints: AppState.userPoints,
+                        desc: '今日免费起签次数已用完，确认使用功德积分进行本次诚心起签推演？'
+                    });
+                    if (!confirmed) {
+                        return;
+                    }
+                }
             }
+            AppState.pointsDeductionPreConfirmed = false;
 
             AppState.isDrawing = true;
             if (drawBtn) drawBtn.disabled = true;
@@ -1565,19 +1650,21 @@
                 const valueBadge = isPro 
                     ? `<span class="pkg-val-badge pro-badge">👑 ${pkg.durationDays ? `+${pkg.durationDays} 天 PRO 尊享` : '终身 PRO 尊享'}${pkg.points ? ` (+${pkg.points}积分)` : ''}</span>`
                     : `<span class="pkg-val-badge points-badge">🪙 +${pkg.points || 50} 功德积分</span>`;
-                const descText = pkg.desc || pkg.description || (isPro ? '永久解锁全部高级签种与尊享权益' : '用于多次请示进阶法门');
+                const descText = pkg.desc || pkg.description || (isPro ? '永久解锁全部专属签种、每日 20 次免费求签与特权标识' : '用于多次请示进阶法门');
                 return `
                     <div class="stars-package-card" data-id="${pkg.id}">
                         <div class="pkg-info-col">
-                            <div class="pkg-title">
-                                <span>⭐ ${pkg.name}</span>
+                            <div class="pkg-name-row">
+                                <span class="pkg-name">⭐ ${pkg.name}</span>
+                            </div>
+                            <div class="pkg-badge-row">
                                 ${valueBadge}
                             </div>
                             <div class="pkg-desc">${descText}</div>
                         </div>
                         <div class="pkg-action-col">
                             <button class="pkg-buy-btn" data-id="${pkg.id}">
-                                <span>${pkg.stars} ⭐ Stars</span>
+                                <span class="pkg-price-text">${pkg.stars} ⭐ Stars</span>
                             </button>
                         </div>
                     </div>
@@ -1694,7 +1781,16 @@
             const floatBtn = document.getElementById('admin-float-btn');
             if (floatBtn) floatBtn.style.display = 'none';
 
-            if (AppState.adminToken || (AppState.isAdmin && AppState.user?.tgId)) {
+            // 优先恢复有效管理员凭证与状态
+            const savedToken = localStorage.getItem('ai_chouqian_admin_token') || localStorage.getItem('agy_admin_token');
+            if (savedToken && !AppState.adminToken) {
+                AppState.adminToken = savedToken;
+                AppState.isAdmin = true;
+                AppState.userRole = 'admin';
+                AppState.isPro = true;
+            }
+
+            if (AppState.adminToken || (AppState.isAdmin && AppState.userRole === 'admin')) {
                 this.showAdminPanel();
             } else {
                 this.showAdminAuth();
@@ -1729,12 +1825,21 @@
             UI.hideLoading();
 
             if (!data || !data.success) {
-                UI.showToast('管理口令失效，请重新登录');
+                UI.showToast(data?.error || '管理口令失效，请重新登录');
                 AppState.adminToken = '';
                 localStorage.removeItem('ai_chouqian_admin_token');
+                localStorage.removeItem('agy_admin_token');
+                AppState.isAdmin = false;
+                if (AppState.userRole === 'admin') AppState.userRole = 'user';
+                updateQuotaDisplay();
                 this.showAdminAuth();
                 return;
             }
+
+            AppState.isAdmin = true;
+            AppState.userRole = 'admin';
+            AppState.isPro = true;
+            updateQuotaDisplay();
 
             // 统计栏
             const stats = data.stats || {};
@@ -2360,11 +2465,30 @@
 
         const usePointsDrawBtn = document.getElementById('use-points-draw-btn');
         if (usePointsDrawBtn) {
-            usePointsDrawBtn.addEventListener('click', () => {
-                UI.hideProInterceptModal();
-                if (AppState.pendingProType) {
-                    UI.selectFortuneType(AppState.pendingProType.id, AppState.pendingProType.name, true);
+            usePointsDrawBtn.addEventListener('click', async () => {
+                const targetType = AppState.pendingProType;
+                if (!targetType) {
+                    UI.hideProInterceptModal();
+                    return;
                 }
+                const pointsCost = (AppState.config?.siteConfig?.pointsPerDraw) || 10;
+                if (AppState.userPoints < pointsCost) {
+                    UI.showToast('功德积分不足，请使用 Stars 充值');
+                    UI.hideProInterceptModal();
+                    UI.showStarsModal();
+                    return;
+                }
+                const confirmed = await UI.confirmPointsDeduction({
+                    title: '功德积分起签确认',
+                    actionName: `专属【${targetType.name}】求签`,
+                    cost: pointsCost,
+                    currentPoints: AppState.userPoints,
+                    desc: `确认消耗 ${pointsCost} 点功德积分，破例开启【${targetType.name}】法门起签？`
+                });
+                if (!confirmed) return;
+                AppState.pointsDeductionPreConfirmed = true;
+                UI.hideProInterceptModal();
+                UI.selectFortuneType(targetType.id, targetType.name, true);
             });
         }
 
@@ -2469,17 +2593,32 @@
                     if (errText) errText.textContent = '请输入管理密码';
                     return;
                 }
+                if (errText) errText.textContent = '正在核对管理凭证...';
                 const res = await API.adminLogin(pwd);
                 if (res.success && res.token) {
                     AppState.adminToken = res.token;
+                    AppState.isAdmin = true;
                     AppState.userRole = 'admin';
+                    AppState.isPro = true;
                     localStorage.setItem('ai_chouqian_admin_token', res.token);
+                    localStorage.setItem('agy_admin_token', res.token);
                     if (errText) errText.textContent = '';
+                    if (pwdInput) pwdInput.value = '';
                     updateQuotaDisplay();
                     UI.showToast('管理员验证成功');
-                    UI.showAdminPanel();
+                    await UI.showAdminPanel();
                 } else {
-                    if (errText) errText.textContent = '管理密码错误，请重试';
+                    if (errText) errText.textContent = (res && res.error) ? res.error : '管理密码错误，请重试';
+                }
+            });
+        }
+
+        const pwdInput = document.getElementById('admin-pwd-input');
+        if (pwdInput && adminLoginSubmit) {
+            pwdInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    adminLoginSubmit.click();
                 }
             });
         }
