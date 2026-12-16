@@ -618,6 +618,9 @@
                 target.classList.add('active');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
+            if (screenId === 'selection-screen' && AppState.fortuneTypes && AppState.fortuneTypes.length > 0) {
+                setTimeout(() => this.renderCircleOrbit(AppState.fortuneTypes), 30);
+            }
         },
 
         // ⭕ 核心需求彻底根治：八方灵签围绕成正八边形完美圆周，绝对像素坐标定位，零CSS解析兼容隐患，每次随机打乱
@@ -632,8 +635,10 @@
             const total = shuffledTypes.length;
 
             const stage = document.getElementById('circle-orbit-stage');
-            const stageW = stage ? stage.clientWidth : 390;
-            const stageH = stage ? stage.clientHeight : stageW;
+            const clientW = stage ? stage.clientWidth : 0;
+            const stageW = clientW > 0 ? clientW : Math.min(window.innerWidth > 0 ? (window.innerWidth - 28) : 390, 420);
+            const clientH = stage ? stage.clientHeight : 0;
+            const stageH = clientH > 0 ? clientH : stageW;
 
             // 根据容器尺寸精准自适应半径与卡片尺寸
             let radius = 152;
@@ -1229,6 +1234,9 @@
             document.getElementById('tab-btn-sbti')?.classList.remove('active');
             document.getElementById('tab-btn-fortune')?.classList.add('active');
             this.showScreen('selection-screen');
+            if (AppState.fortuneTypes && AppState.fortuneTypes.length > 0) {
+                setTimeout(() => this.renderCircleOrbit(AppState.fortuneTypes), 30);
+            }
         },
 
         // 📜 需求1&2重构：生成中国古代书法宣纸画卷 DOM (黄金律诗排版与防折行加固)
@@ -3517,6 +3525,9 @@
                 sbtiScreen?.classList.remove('active');
                 const current = document.getElementById(AppState.currentScreen) || document.getElementById('selection-screen');
                 current?.classList.add('active');
+                if (AppState.fortuneTypes && AppState.fortuneTypes.length > 0) {
+                    setTimeout(() => UI.renderCircleOrbit(AppState.fortuneTypes), 30);
+                }
             }
         }
 
