@@ -2021,7 +2021,8 @@ app.listen(PORT, '0.0.0.0', async () => {
     if (TelegramBotManager) {
         const bot = new TelegramBotManager({
             token: (botToken !== 'your_telegram_bot_token_here') ? botToken : '',
-            webAppUrl: process.env.WEBAPP_URL || initialConfig.siteConfig?.webAppUrl || '',
+            // Render 自动提供 RENDER_EXTERNAL_URL；未单独配置 WEBAPP_URL 时使用服务公开地址。
+            webAppUrl: (process.env.WEBAPP_URL || initialConfig.siteConfig?.webAppUrl || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\\/+$/, ''),
             getConfig,
             saveConfig,
             getUsersData,
