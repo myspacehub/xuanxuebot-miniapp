@@ -277,6 +277,12 @@ class TelegramBotManager {
             // 检查是否配置了外部 Webhook（支持 Render 等云平台无缝处理 Webhook 更新）
             const webhookUrl = process.env.WEBHOOK_URL || '';
             if (webhookUrl && webhookUrl.startsWith('https://')) {
+                // Webhook 模式同样设置 Mini App 菜单入口。
+                if (this.webAppUrl && this.webAppUrl.startsWith('https://')) {
+                    await this.apiCall('setChatMenuButton', {
+                        menu_button: { type: 'web_app', text: '☯️ 开启东方玄', web_app: { url: this.webAppUrl } }
+                    }).catch(err => console.warn('[Telegram Bot] 设置 Mini App 菜单失败:', err.message));
+                }
                 const targetUrl = webhookUrl.endsWith('/webhook') ? webhookUrl : `${webhookUrl.replace(/\/+$/, '')}/webhook`;
                 try {
                     await this.apiCall('setWebhook', {
@@ -574,22 +580,21 @@ class TelegramBotManager {
 
         // 2. 指令：/start
         if (text.startsWith('/start')) {
-            // 先发送底部持久菜单键盘，确保各客户端底部始终显示 12 项功能图标
-            await this.sendMessage(chatId, `🏛️ <b>欢迎来到 AI灵签 2.0</b>\n融合东方易经象数玄学与 AI 大模型智能推演系统`, {
-                reply_markup: this.buildReplyKeyboard(user)
-            }).catch(() => {});
-
-            const welcomeMsg = `<b>🙏 欢迎善信【${userName}】来到 AI灵签 2.0</b>\n\n` +
-                `收录<b>观音、关帝、月老、土地公、黄大仙、文昌、财神、太岁</b>八方名签。\n\n` +
-                `✨ <b>您的当前缘分：</b>\n` +
-                `• 尊客身份：${user.isPro ? '🌟 PRO 尊享善信' : '普通居士'}\n` +
-                `• 今日求签：<b>${user.times} 次</b> | 功德积分：<b>${user.points || 0} 分</b>\n\n` +
-                `💡 <i>诚心默念心中所求，点击下方灵签按钮即可开启古法掷筊与 AI 详解！</i>`;
-
+            // Mini App 作为 /start 首屏主入口；需由用户点击按钮打开（Telegram 平台限制）。
+            const welcomeMsg = `<b>🏛️ 欢迎来到东方玄 · 易道乾坤</b>\n\n` +
+                `🙏 善信【${userName}】，欢迎进入东方玄学灵性体验空间。\n\n` +
+                `✨ 点击下方「开启东方玄」进入完整 Mini App，体验灵签、命理测算、星缘互动及个人中心。\n\n` +
+                `您的身份：${user.isPro ? '🌟 PRO 尊享会员' : '普通用户'}｜功德积分：${user.points || 0}`;
+            const welcomeKeyboard = [];
+            if (this.webAppUrl && this.webAppUrl.startsWith('https://')) {
+                welcomeKeyboard.push([{ text: '☯️ 开启东方玄 · 进入 Mini App', web_app: { url: this.webAppUrl } }]);
+                welcomeKeyboard.push([{ text: '🎋 直接祈福求签', callback_data: 'menu_draw' }]);
+                welcomeKeyboard.push([{ text: '👤 查看我的档案', callback_data: 'menu_profile' }]);
+            } else {
+                welcomeKeyboard.push(...this.buildFortuneSelectionKeyboard(user));
+            }
             await this.sendMessage(chatId, welcomeMsg, {
-                reply_markup: {
-                    inline_keyboard: this.buildFortuneSelectionKeyboard(user)
-                }
+                reply_markup: { inline_keyboard: welcomeKeyboard }
             });
             return;
         }
