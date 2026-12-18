@@ -583,7 +583,12 @@ class TelegramBotManager {
             // Mini App 作为 /start 首屏主入口；需由用户点击按钮打开（Telegram 平台限制）。
             const welcomeMsg = `<b>🏛️ 欢迎来到东方玄 · 易道乾坤</b>\n\n` +
                 `🙏 善信【${userName}】，欢迎进入东方玄学灵性体验空间。\n\n` +
-                `✨ 点击下方「开启东方玄」进入完整 Mini App，体验灵签、命理测算、星缘互动及个人中心。\n\n` +
+                `📲 <b>首次使用，请按以下步骤打开 Mini App：</b>\n` +
+                `1️⃣ 点击本消息下方的「☯️ 开启东方玄 · 进入 Mini App」按钮。\n` +
+                `2️⃣ 在弹出的页面中确认打开，即可进入完整应用。\n` +
+                `3️⃣ 后续也可点击 Telegram 聊天输入框旁的菜单入口「☯️ 开启东方玄」再次进入。\n\n` +
+                `✨ Mini App 内可体验灵签祈福、命理测算、星缘互动及个人中心。\n\n` +
+                `若下方没有显示开启按钮，请先确认 Telegram 已更新，再使用聊天菜单入口打开。\n\n` +
                 `您的身份：${user.isPro ? '🌟 PRO 尊享会员' : '普通用户'}｜功德积分：${user.points || 0}`;
             const welcomeKeyboard = [];
             if (this.webAppUrl && this.webAppUrl.startsWith('https://')) {
