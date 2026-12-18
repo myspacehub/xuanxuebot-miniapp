@@ -318,7 +318,7 @@ class TelegramBotManager {
                 await this.apiCall('setChatMenuButton', {
                     menu_button: {
                         type: 'web_app',
-                        text: '☯️ 开启AI灵签',
+                        text: '☯️ 开启东方玄',
                         web_app: { url: this.webAppUrl }
                     }
                 }).catch(() => {});
