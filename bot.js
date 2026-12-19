@@ -648,7 +648,7 @@ class TelegramBotManager {
 
         // 9. 智能识别玄学服务键盘快捷按钮（八字/紫微/姻缘/运势/吉时/取名/SBTI）
         if (text.includes('八字算命') || text.startsWith('/bazi')) {
-            await this.sendMessage(chatId, `🔮 <b>【八字算命 · 命理天机】</b>\n\n请发送您的姓名、出生年月日时和性别，例如：\n<code>张三 1990年5月15日 10:00 男</code>\n\n或点击下方进入 Mini App 体验全屏视觉推演：`);
+            await this.sendMessage(chatId, `🔮 <b>【八字算命 · 命理天机】</b>\n\n请发送您的姓名、出生年月日时和性别，例如：\n<code>张三 1990年5月15日 10:00 男</code>`);
             return;
         }
 
