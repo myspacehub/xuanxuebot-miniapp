@@ -426,16 +426,12 @@ class TelegramBotManager {
                 `👑 身份权限：${user.isPro ? '🌟 PRO 尊享善信' : '普通居士'}\n` +
                 `🎋 今日剩余求签：<b>${user.times} 次</b>\n` +
                 `✨ 功德积分余额：<b>${user.points || 0} 积分</b>\n\n` +
-                `您可在私聊直接发送 /chouqian 求签，或打开下方 Mini App 沉浸体验！`;
+                `您可在私聊直接发送 /chouqian 求签，。`;
 
             const keyboard = [
                 [{ text: '🎋 立即求签祈福', callback_data: 'menu_draw' }],
                 [{ text: '📜 查看功德档案', callback_data: 'menu_profile' }]
             ];
-            if (this.webAppUrl && this.webAppUrl.startsWith('https://')) {
-                keyboard.unshift([{ text: '☯️ 进入 AI灵签 2.0 Mini App', web_app: { url: this.webAppUrl } }]);
-            }
-
             await this.sendMessage(chatId, successText, {
                 reply_markup: { inline_keyboard: keyboard }
             });
@@ -664,7 +660,7 @@ class TelegramBotManager {
 
         if (text.includes('今日运势') || text.startsWith('/today')) {
             const todayStr = new Date().toISOString().slice(0, 10);
-            await this.sendMessage(chatId, `🌤️ <b>【今日运势指南 · ${todayStr}】</b>\n\n• 吉神方位：东南（财神）、正南（喜神）\n• 宜：求嗣、祈福、交易、立券、安床\n• 忌：动土、破土、行丧、词讼\n\n💡 <i>心诚则灵，心安是福。点击下方八方名签即可请神指点迷津：</i>`);
+            await this.sendMessage(chatId, `🌤️ <b>【今日运势指南 · ${todayStr}】</b>\n\n• 吉神方位：东南（财神）、正南（喜神）\n• 宜：求嗣、祈福、交易、立券、安床\n• 忌：动土、破土、行丧、词讼\n\n💡 <i>心诚则灵，心安是福。</i>`);
             return;
         }
 
@@ -679,7 +675,7 @@ class TelegramBotManager {
         }
 
         if (text.includes('SBTI') || text.includes('疯狂指数') || text.startsWith('/sbti')) {
-            await this.sendMessage(chatId, `🧬 <b>【SBTI 2026 疯狂指数个性测试】</b>\n\n6道防背题深度探测您的六维精神浓度！\n请打开 Mini App 或点击下方按键开启推演：`);
+            await this.sendMessage(chatId, `🧬 <b>【SBTI 2026 疯狂指数个性测试】</b>\n\n6道防背题深度探测您的六维精神浓度！\n请打开 Mini App 完成人格测试。`);
             return;
         }
 
@@ -705,7 +701,7 @@ class TelegramBotManager {
                 `🐉 <b>生肖干支：</b> ${sx}年 (${yearPillar})\n\n` +
                 `✨ <b>命宫气象简评：</b>\n` +
                 `此命根基深厚，得天干地支清吉之气。早年宜沉潜自守、广修善业；中晚岁禄马交驰，谋事必得贵人匡扶。\n\n` +
-                `💡 <i>如需排布十二宫紫微星盘或抽取灵签解惑，请点击下方名签或进入 Mini App 体验：</i>`;
+                `💡 <i></i>`;
 
             await this.sendMessage(chatId, baziSummary);
             return;
@@ -720,7 +716,7 @@ class TelegramBotManager {
         }
 
         // 11. 兜底回应并唤起八大签种
-        const fallbackMsg = `善信 <b>${userName}</b>，心中若有惑，且敬请八方仙圣指点迷津。\n\n请在下方挑选欲请签种，或打开 Mini App 沉浸体验：`;
+        const fallbackMsg = `善信 <b>${userName}</b>，心中若有惑，且敬请八方仙圣指点迷津。\n\n可发送 /chouqian 选择签种，开始祈福求签。`;
         await this.sendMessage(chatId, fallbackMsg);
     }
 
@@ -776,12 +772,6 @@ class TelegramBotManager {
                 { text: '🙏 每日签到领功德', callback_data: 'act_daily_checkin' }
             ]
         ];
-
-        if (this.webAppUrl && this.webAppUrl.startsWith('https://')) {
-            keyboard.unshift([
-                { text: '🔮 在 Mini App 中查看完整足迹', web_app: { url: this.webAppUrl } }
-            ]);
-        }
 
         await this.sendMessage(chatId, text, {
             reply_markup: { inline_keyboard: keyboard }
