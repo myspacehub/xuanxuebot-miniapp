@@ -426,7 +426,7 @@ class TelegramBotManager {
                 `👑 身份权限：${user.isPro ? '🌟 PRO 尊享善信' : '普通居士'}\n` +
                 `🎋 今日剩余求签：<b>${user.times} 次</b>\n` +
                 `✨ 功德积分余额：<b>${user.points || 0} 积分</b>\n\n` +
-                `您可在私聊直接发送 /chouqian 求签，。`;
+                `您可在私聊直接发送 /chouqian 求签。`;
 
             const keyboard = [
                 [{ text: '🎋 立即求签祈福', callback_data: 'menu_draw' }],
