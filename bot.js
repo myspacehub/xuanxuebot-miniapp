@@ -700,8 +700,7 @@ class TelegramBotManager {
                 `⚧️ <b>性别造化：</b> ${gender}\n` +
                 `🐉 <b>生肖干支：</b> ${sx}年 (${yearPillar})\n\n` +
                 `✨ <b>命宫气象简评：</b>\n` +
-                `此命根基深厚，得天干地支清吉之气。早年宜沉潜自守、广修善业；中晚岁禄马交驰，谋事必得贵人匡扶。\n\n` +
-                `💡 <i></i>`;
+                `此命根基深厚，得天干地支清吉之气。早年宜沉潜自守、广修善业；中晚岁禄马交驰，谋事必得贵人匡扶。`;
 
             await this.sendMessage(chatId, baziSummary);
             return;
