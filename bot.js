@@ -589,14 +589,10 @@ class TelegramBotManager {
                     : `⚠️ <b>Mini App 入口暂不可用</b>：服务端尚未取得有效的 HTTPS 应用地址，请稍后重试或联系管理员。\n\n`) +
                 `✨ Mini App 内可体验灵签祈福、命理测算、星缘互动及个人中心。\n\n` +
                 `您的身份：${user.isPro ? '🌟 PRO 尊享会员' : '普通用户'}｜功德积分：${user.points || 0}`;
-            const welcomeKeyboard = [];
-            if (hasWebAppUrl) {
-                welcomeKeyboard.push([{ text: '☯️ 开启东方玄 · 进入 Mini App', web_app: { url: this.webAppUrl.trim() } }]);
-                welcomeKeyboard.push([{ text: '🎋 直接祈福求签', callback_data: 'menu_draw' }]);
-                welcomeKeyboard.push([{ text: '👤 查看我的档案', callback_data: 'menu_profile' }]);
-            } else {
-                welcomeKeyboard.push(...this.buildFortuneSelectionKeyboard(user));
-            }
+            // /start 欢迎消息只保留 Mini App 主入口按钮，不展示其他 Telegram 操作按钮。
+            const welcomeKeyboard = hasWebAppUrl
+                ? [[{ text: '☯️ 开启东方玄 · 进入 Mini App', web_app: { url: this.webAppUrl.trim() } }]]
+                : [];
             await this.sendMessage(chatId, welcomeMsg, {
                 reply_markup: { inline_keyboard: welcomeKeyboard }
             });
